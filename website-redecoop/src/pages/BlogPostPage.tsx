@@ -23,15 +23,26 @@ function postDescription(post: GhostPost): string {
   return text.length > 160 ? `${text.slice(0, 157).trimEnd()}…` : text
 }
 
+function siteBase() {
+  return environment.siteUrl.replace(/\/$/, '')
+}
+
+/** Mesma regra do servidor (scripts/seo-render.mjs): canônica do Ghost só se for URL absoluta. */
+function postCanonical(post: GhostPost): string {
+  const own = (post.canonical_url || '').trim()
+  return /^https?:\/\//i.test(own) ? own : `${siteBase()}/blog/${post.slug}`
+}
+
 function buildPostJsonLd(post: GhostPost, url: string, image: string): object[] {
   const author = post.authors?.[0]
   return [
     {
       '@context': 'https://schema.org',
-      '@type': 'Article',
+      '@type': 'BlogPosting',
       headline: post.title,
       description: postDescription(post),
-      image: image ? [image] : undefined,
+      image: image ? [image.startsWith('http') ? image : `${siteBase()}${image}`] : undefined,
+      inLanguage: 'pt-BR',
       datePublished: post.published_at,
       dateModified: post.updated_at,
       mainEntityOfPage: { '@type': 'WebPage', '@id': url },
@@ -43,7 +54,7 @@ function buildPostJsonLd(post: GhostPost, url: string, image: string): object[] 
         name: seoDefaults.siteName,
         logo: {
           '@type': 'ImageObject',
-          url: `${environment.siteUrl.replace(/\/$/, '')}/assets/imgs/logo.png`,
+          url: `${siteBase()}/assets/imgs/logo.png`,
         },
       },
       keywords: post.tags?.map((t) => formatGhostTagName(t.name, t.slug)).join(', ') || undefined,
@@ -56,7 +67,7 @@ function buildPostJsonLd(post: GhostPost, url: string, image: string): object[] 
           '@type': 'ListItem',
           position: 1,
           name: 'Blog',
-          item: `${environment.siteUrl.replace(/\/$/, '')}/blog`,
+          item: `${siteBase()}/blog`,
         },
         { '@type': 'ListItem', position: 2, name: post.title, item: url },
       ],
@@ -108,7 +119,8 @@ export function BlogPostPage() {
   if (loading) {
     return (
       <>
-        <Seo title="Carregando artigo…" noindex path={slug ? `/blog/${slug}` : '/blog'} />
+        {/* Sem noindex aqui: o Google pode ler a página antes do fim da busca e descartar o post. */}
+        <Seo title="Carregando artigo…" path={slug ? `/blog/${slug}` : '/blog'} />
         <Navbar />
         <div className="py-32 text-center text-grey">Carregando artigo...</div>
         <Footer withMarginTop={false} />
@@ -155,7 +167,7 @@ export function BlogPostPage() {
       'sizes',
     ],
   })
-  const postUrl = `${environment.siteUrl.replace(/\/$/, '')}/blog/${post.slug}`
+  const postUrl = postCanonical(post)
   const shareImage = rewriteGhostAssetUrl(post.og_image || post.feature_image) || seoDefaults.image
   const publicPostTags = publicTags(post.tags)
 
@@ -165,6 +177,15 @@ export function BlogPostPage() {
         title={post.meta_title || post.title}
         description={postDescription(post)}
         path={`/blog/${post.slug}`}
+        canonical={postUrl}
+        social={{
+          ogTitle: post.og_title || undefined,
+          ogDescription: post.og_description || undefined,
+          twitterTitle: post.twitter_title || undefined,
+          twitterDescription: post.twitter_description || undefined,
+          twitterImage: post.twitter_image ? rewriteGhostAssetUrl(post.twitter_image) : undefined,
+        }}
+        noindex={Boolean(post.visibility && post.visibility !== 'public')}
         image={shareImage}
         type="article"
         article={{

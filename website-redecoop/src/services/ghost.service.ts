@@ -35,18 +35,20 @@ export function isGhostCaptionPlaceholder(caption?: string) {
 }
 
 export const ghostService = {
-  async getPosts(limit = 50, page = 1): Promise<GhostResponse> {
+  async getPosts(limit = 50, page = 1, order?: string): Promise<GhostResponse> {
     const params = new URLSearchParams({
       key: environment.ghostApiKey,
       limit: String(limit),
       page: String(page),
       include: 'tags,authors',
     })
+    if (order) params.set('order', order)
     return ghostFetch(`/posts/?${params}`)
   },
 
+  /** Posts marcados como "Destaque" no painel vêm primeiro; depois, os mais recentes. */
   async getRecentPosts(limit = 3): Promise<GhostPost[]> {
-    const { posts } = await this.getPosts(limit, 1)
+    const { posts } = await this.getPosts(limit, 1, 'featured desc, published_at desc')
     return posts
   },
 
