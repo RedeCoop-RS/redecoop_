@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { BlogAuthor, BlogDraft, BlogTag, BlogVisibility } from '@/services/blog.service'
 import { VISIBILITY_LABEL } from '@/services/blog.service'
+import { BlogSeoPreview } from './BlogSeoPreview'
 
 interface BlogMetaProps {
   draft: BlogDraft
@@ -26,6 +27,7 @@ export function BlogMeta({ draft, tags, authors, onChange, onUpload }: BlogMetaP
 
   return (
     <aside className="blog-meta">
+      <BlogSeoPreview draft={draft} />
       <Field label="Visibilidade">
         <select aria-label="Visibilidade" value={draft.visibility} onChange={(event) => onChange({ visibility: event.target.value as BlogVisibility })}>
           {(Object.keys(VISIBILITY_LABEL) as BlogVisibility[]).map((value) => (
@@ -35,7 +37,7 @@ export function BlogMeta({ draft, tags, authors, onChange, onUpload }: BlogMetaP
       </Field>
       <label className="blog-check">
         <input type="checkbox" aria-label="Marcar como destaque" checked={draft.featured} onChange={(event) => onChange({ featured: event.target.checked })} />
-        Destaque na página inicial
+        Destaque (aparece primeiro na página inicial do site)
       </label>
       <Field label="Data de publicação">
         <input
@@ -45,7 +47,7 @@ export function BlogMeta({ draft, tags, authors, onChange, onUpload }: BlogMetaP
           onChange={(event) => onChange({ publishedAt: event.target.value ? new Date(event.target.value).toISOString() : '' })}
         />
       </Field>
-      <Field label="Resumo">
+      <Field label="Resumo (aparece na lista do blog e no Google)">
         <textarea aria-label="Resumo" rows={3} maxLength={2000} value={draft.customExcerpt} onChange={(event) => onChange({ customExcerpt: event.target.value })} />
       </Field>
       <Field label="Slug">
@@ -96,15 +98,16 @@ export function BlogMeta({ draft, tags, authors, onChange, onUpload }: BlogMetaP
         <input aria-label="Legenda da imagem" placeholder="Legenda" value={draft.featureImageCaption} onChange={(event) => onChange({ featureImageCaption: event.target.value })} />
       </fieldset>
       <details className="blog-seo">
-        <summary>SEO e redes</summary>
+        <summary>Ajustar SEO e redes sociais (opcional)</summary>
+        <p className="blog-hint">Campos vazios usam o título, o resumo e a imagem de destaque do post.</p>
         <Field label="Título para o Google">
-          <input aria-label="Título para o Google" value={draft.metaTitle} maxLength={300} onChange={(event) => onChange({ metaTitle: event.target.value })} />
+          <input aria-label="Título para o Google" value={draft.metaTitle} maxLength={300} placeholder={draft.title} onChange={(event) => onChange({ metaTitle: event.target.value })} />
         </Field>
         <Field label="Descrição para o Google">
-          <textarea aria-label="Descrição para o Google" rows={3} maxLength={500} value={draft.metaDescription} onChange={(event) => onChange({ metaDescription: event.target.value })} />
+          <textarea aria-label="Descrição para o Google" rows={3} maxLength={500} value={draft.metaDescription} placeholder={draft.customExcerpt} onChange={(event) => onChange({ metaDescription: event.target.value })} />
         </Field>
         <Field label="URL canônica">
-          <input aria-label="URL canônica" value={draft.canonicalUrl} placeholder="https://" onChange={(event) => onChange({ canonicalUrl: event.target.value })} />
+          <input aria-label="URL canônica" value={draft.canonicalUrl} placeholder="Deixe vazio (só para texto publicado antes em outro site)" onChange={(event) => onChange({ canonicalUrl: event.target.value })} />
         </Field>
         <Field label="Título Open Graph">
           <input aria-label="Título Open Graph" value={draft.ogTitle} maxLength={300} onChange={(event) => onChange({ ogTitle: event.target.value })} />

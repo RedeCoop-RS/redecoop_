@@ -5,7 +5,6 @@ import Link from '@tiptap/extension-link'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import Underline from '@tiptap/extension-underline'
-import TextAlign from '@tiptap/extension-text-align'
 import Table from '@tiptap/extension-table'
 import TableRow from '@tiptap/extension-table-row'
 import TableCell from '@tiptap/extension-table-cell'
@@ -14,9 +13,6 @@ import Youtube from '@tiptap/extension-youtube'
 import CharacterCount from '@tiptap/extension-character-count'
 import type { Editor } from '@tiptap/core'
 import {
-  AlignCenter,
-  AlignLeft,
-  AlignRight,
   Bold,
   Code,
   Heading2,
@@ -116,7 +112,6 @@ export function BlogEditor({ documentKey, html, onChange, onStats, onUpload }: B
       Link.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
       Image.configure({ HTMLAttributes: { class: 'blog-editor__image' } }),
       Placeholder.configure({ placeholder: 'Escreva o conteúdo. Cole imagens, use a barra acima ou atalhos do teclado.' }),
-      TextAlign.configure({ types: ['heading', 'paragraph'] }),
       Table.configure({ resizable: false }),
       TableRow,
       TableHeader,
@@ -133,6 +128,35 @@ export function BlogEditor({ documentKey, html, onChange, onStats, onUpload }: B
         role: 'textbox',
         'aria-multiline': 'true',
         'aria-label': 'Conteúdo',
+      },
+      // `touched` evita marcar como alterado o HTML que só foi carregado do Ghost (preserva o Lexical).
+      // Mas digitar também é alteração: sem isto, o texto digitado sem tocar na barra nunca chegava
+      // ao rascunho e o post subia vazio para o Ghost.
+      handleDOMEvents: {
+        beforeinput: () => {
+          touched.current = true
+          return false
+        },
+        keydown: () => {
+          touched.current = true
+          return false
+        },
+        compositionstart: () => {
+          touched.current = true
+          return false
+        },
+        cut: () => {
+          touched.current = true
+          return false
+        },
+        drop: () => {
+          touched.current = true
+          return false
+        },
+        paste: () => {
+          touched.current = true
+          return false
+        },
       },
       handlePaste: (_view, event) => {
         const file = Array.from(event.clipboardData?.files || []).find((item) => item.type.startsWith('image/'))
@@ -267,17 +291,6 @@ export function BlogEditor({ documentKey, html, onChange, onStats, onUpload }: B
           </ToolButton>
           <ToolButton label="Tabela" title="Inserir tabela" onClick={() => mark(() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}>
             <TableIcon size={16} />
-          </ToolButton>
-        </span>
-        <span className="blog-toolbar__group">
-          <ToolButton pressed={active({ textAlign: 'left' })} label="Esq." title="Alinhar à esquerda" onClick={() => mark(() => editor.chain().focus().setTextAlign('left').run())}>
-            <AlignLeft size={16} />
-          </ToolButton>
-          <ToolButton pressed={active({ textAlign: 'center' })} label="Centro" title="Centralizar" onClick={() => mark(() => editor.chain().focus().setTextAlign('center').run())}>
-            <AlignCenter size={16} />
-          </ToolButton>
-          <ToolButton pressed={active({ textAlign: 'right' })} label="Dir." title="Alinhar à direita" onClick={() => mark(() => editor.chain().focus().setTextAlign('right').run())}>
-            <AlignRight size={16} />
           </ToolButton>
         </span>
         <span className="blog-toolbar__group">

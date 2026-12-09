@@ -85,6 +85,7 @@ test.describe('Gestão do blog no Ghost', () => {
     await page.getByLabel('Status').selectOption('all')
     await row.getByRole('button', { name: 'Subir' }).click()
     await expect(row.getByText('Publicado')).toBeVisible()
+    page.once('dialog', (dialog) => dialog.accept())
     await row.getByRole('button', { name: 'Derrubar' }).click()
     await expect(row.getByText('Rascunho')).toBeVisible()
 
@@ -154,13 +155,22 @@ test.describe('celular', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
   test('cria um rascunho na tela estreita', async ({ page }) => {
+    const title = `Post no celular ${RUN}`
     await openBlog(page)
     await page.getByRole('button', { name: 'Novo post' }).click()
-    await page.getByRole('textbox', { name: 'Título', exact: true }).fill(`Post no celular ${RUN}`)
+    await page.getByRole('textbox', { name: 'Título', exact: true }).fill(title)
     await page.getByRole('textbox', { name: 'Conteúdo' }).click()
+    // Só digitar, sem tocar na barra de formatação: o texto precisa chegar ao Ghost.
     await page.keyboard.type('Escrito no celular.')
     await page.getByRole('button', { name: 'Salvar rascunho' }).click()
     await expect(page.locator('.blog-save-state')).toHaveText('Salvo')
     await expect(page.getByRole('button', { name: 'Subir' })).toBeVisible()
+
+    const token = await apiLogin()
+    const list = await blogApi(token, 'GET', `/posts?resource=post&search=${encodeURIComponent(title)}`)
+    const id = list.data.items.find((item: { title: string }) => item.title === title)?.id
+    expect(id, 'rascunho salvo no Ghost').toBeTruthy()
+    const stored = await blogApi(token, 'GET', `/posts/${id}?resource=post`)
+    expect(stored.data.html).toContain('Escrito no celular.')
   })
 })

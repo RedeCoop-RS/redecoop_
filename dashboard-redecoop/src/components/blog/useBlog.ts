@@ -25,6 +25,9 @@ export interface BlogFilters {
   order: string
 }
 
+const UNPUBLISH_CONFIRM = 'Derrubar tira o post do site agora (ele volta a ser rascunho). Continuar?'
+const LEAVE_CONFIRM = 'Há alterações que ainda não foram salvas. Sair mesmo assim?'
+
 const INITIAL: BlogFilters = {
   resource: 'post',
   page: 1,
@@ -204,6 +207,25 @@ export function useBlog() {
     return () => window.clearTimeout(timer)
   }, [draft])
 
+  // Fechar a aba com algo por salvar: o navegador pergunta antes.
+  const unsaved = Boolean(draft?.dirty)
+  useEffect(() => {
+    if (!unsaved) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved])
+
+  /** Volta para a lista. Com alteração pendente, confirma antes de descartar. */
+  function closeEditor(): boolean {
+    if (draftRef.current?.dirty && !window.confirm(LEAVE_CONFIRM)) return false
+    setDraft(null)
+    return true
+  }
+
   async function openItem(id: string) {
     try {
       const post = await blogService.read(id, filters.resource)
@@ -229,7 +251,8 @@ export function useBlog() {
 
   async function save() {
     const saved = await enqueue(() => persist(false))
-    if (saved) toast.success('Rascunho salvo.')
+    if (!saved) return
+    toast.success(saved.status === 'draft' ? 'Rascunho salvo.' : 'Alterações salvas. O site mostra a nova versão em até 1 minuto.')
   }
 
   async function publish() {
@@ -242,7 +265,11 @@ export function useBlog() {
         : await blogService.publish(saved.id, { resource: saved.resource, updatedAt: saved.updatedAt, publishedAt: when })
       const next = absorb(saved, post, true)
       setDraft(next)
-      toast.success(next.status === 'scheduled' ? 'Agendado.' : 'Publicado.')
+      toast.success(
+        next.status === 'scheduled'
+          ? `Agendado para ${new Date(next.publishedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.`
+          : 'Publicado. Em até 1 minuto o post está no site e no sitemap do Google.',
+      )
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) setDraft((value) => (value ? { ...value, conflict: true } : value))
       toast.error(blogErrorMessage(error))
@@ -250,6 +277,7 @@ export function useBlog() {
   }
 
   async function unpublish() {
+    if (!window.confirm(UNPUBLISH_CONFIRM)) return
     const saved = await enqueue(() => persist(false))
     if (!saved?.id || !saved.updatedAt) return
     try {
@@ -316,8 +344,10 @@ export function useBlog() {
         if (!window.confirm('Excluir este conteúdo no Ghost?')) return
         await blogService.remove(item.id, filters.resource)
       } else if (action === 'duplicate') await blogService.duplicate(item.id, filters.resource)
-      else if (action === 'unpublish') await blogService.unpublish(item.id, { resource: filters.resource, updatedAt: item.updatedAt })
-      else await blogService.publish(item.id, { resource: filters.resource, updatedAt: item.updatedAt })
+      else if (action === 'unpublish') {
+        if (!window.confirm(UNPUBLISH_CONFIRM)) return
+        await blogService.unpublish(item.id, { resource: filters.resource, updatedAt: item.updatedAt })
+      } else await blogService.publish(item.id, { resource: filters.resource, updatedAt: item.updatedAt })
       toast.success(action === 'delete' ? 'Excluído.' : action === 'duplicate' ? 'Duplicado.' : action === 'unpublish' ? 'Rascunho.' : 'Publicado.')
       await loadList(filters)
     } catch (error) {
@@ -329,6 +359,7 @@ export function useBlog() {
     const chosen = items.filter((item) => selected.includes(item.id))
     if (!chosen.length) return
     if (action === 'delete' && !window.confirm(`Excluir ${chosen.length} item(ns) no Ghost?`)) return
+    if (action === 'unpublish' && !window.confirm(`Tirar ${chosen.length} item(ns) do site? Eles voltam a ser rascunho.`)) return
     try {
       const result = await blogService.bulk({
         action,
@@ -391,6 +422,7 @@ export function useBlog() {
     removeCurrent,
     reloadConflict,
     rowAction,
+    closeEditor,
     bulk,
     upload,
     refreshTags,
