@@ -205,6 +205,38 @@ describe('BlogService', () => {
     );
   });
 
+  it('publicar agora um post agendado troca a data futura pela de agora', async () => {
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    ghost.read.mockResolvedValue(sample({ status: 'scheduled', publishedAt: future }));
+    ghost.update.mockResolvedValue(sample({ status: 'published' }));
+    await service.publish(ID, { resource: 'post', updatedAt: UPDATED });
+    const sent = ghost.update.mock.calls[0][3];
+    expect(sent.status).toBe('published');
+    expect(Math.abs(new Date(sent.publishedAt).getTime() - Date.now())).toBeLessThan(5000);
+  });
+
+  it('publicar mantém a data de quem já tinha sido publicado antes', async () => {
+    ghost.read.mockResolvedValue(sample({ status: 'draft', publishedAt: UPDATED }));
+    ghost.update.mockResolvedValue(sample({ status: 'published' }));
+    await service.publish(ID, { resource: 'post', updatedAt: UPDATED });
+    expect(ghost.update.mock.calls[0][3].publishedAt).toBeUndefined();
+  });
+
+  it('troca a data de um post e recusa data que não combina com a situação', async () => {
+    const past = '2024-05-01T12:00:00.000Z';
+    const future = new Date(Date.now() + 86_400_000).toISOString();
+    ghost.update.mockResolvedValue(sample());
+    await service.update(ID, { resource: 'post', status: 'published', publishedAt: past, updatedAt: UPDATED });
+    expect(ghost.update.mock.calls[0][3].publishedAt).toBe(past);
+    await expect(
+      service.update(ID, { resource: 'post', status: 'published', publishedAt: future, updatedAt: UPDATED }),
+    ).rejects.toThrow(/futuro/);
+    await expect(
+      service.update(ID, { resource: 'post', status: 'scheduled', publishedAt: past, updatedAt: UPDATED }),
+    ).rejects.toThrow(/futuro/);
+    expect(ghost.update).toHaveBeenCalledTimes(1);
+  });
+
   it('duplica manualmente quando o Ghost não tem /copy/', async () => {
     ghost.copy.mockRejectedValue(new GhostApiError('missing', 404));
     ghost.read.mockResolvedValue(

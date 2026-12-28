@@ -1,5 +1,5 @@
 import { sanitizeBlogHtml, readingStats } from './ghost-html';
-import { BlogAuthor, BlogPost, BlogResource, BlogTag, BlogWriteInput } from './ghost.types';
+import { BlogAuthor, BlogPost, BlogPostRef, BlogResource, BlogTag, BlogWriteInput } from './ghost.types';
 
 function text(value: unknown): string {
   return value == null ? '' : String(value);
@@ -24,6 +24,19 @@ export function mapTag(raw: any): BlogTag {
     slug: text(raw?.slug),
     description: nullable(raw?.description),
     updatedAt: text(raw?.updated_at),
+    ...(raw?.count?.posts !== undefined ? { postCount: Number(raw.count.posts) || 0 } : {}),
+  };
+}
+
+export function mapPostRef(raw: any): BlogPostRef {
+  return {
+    id: text(raw?.id),
+    slug: text(raw?.slug),
+    status: text(raw?.status || 'draft'),
+    visibility: text(raw?.visibility || 'public'),
+    updatedAt: text(raw?.updated_at),
+    publishedAt: nullable(raw?.published_at),
+    canonicalUrl: nullable(raw?.canonical_url),
   };
 }
 

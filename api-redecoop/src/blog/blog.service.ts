@@ -27,6 +27,7 @@ import {
   BlogAuthor,
   BlogList,
   BlogPost,
+  BlogPostRef,
   BlogResource,
   BlogTag,
   BlogWriteInput,
@@ -164,6 +165,18 @@ export class BlogService {
     return this.attempt(() => this.ghost.read(cfg, resource, id));
   }
 
+  async reference(id: string): Promise<BlogPostRef> {
+    assertGhostId(id);
+    const cfg = await this.cfg();
+    return this.attempt(() => this.ghost.reference(cfg, id));
+  }
+
+  /** Posts públicos alterados desde `since`. Vazio enquanto o Ghost não está configurado. */
+  async recentPublic(since: Date): Promise<BlogPostRef[]> {
+    const cfg = await this.resolve(await this.row());
+    return cfg ? this.ghost.publicSince(cfg, since) : [];
+  }
+
   async create(dto: SaveBlogPostDto): Promise<BlogPost> {
     const title = (dto.title || '').trim();
     if (!title) throw new BadRequestException('Informe o título.');
@@ -176,6 +189,7 @@ export class BlogService {
     if (!dto.updatedAt) {
       throw new BadRequestException('Recarregue o conteúdo antes de salvar (updated_at ausente).');
     }
+    if (dto.status && dto.publishedAt) this.assertDateFits(dto.status, dto.publishedAt);
     const cfg = await this.cfg();
     return this.attempt(() => this.ghost.update(cfg, dto.resource, id, this.write(dto)));
   }
@@ -193,11 +207,11 @@ export class BlogService {
       return this.schedule(id, { ...dto, publishedAt });
     }
     const cfg = await this.cfg();
-    return this.attempt(() =>
+    return this.attempt(async () =>
       this.ghost.update(cfg, dto.resource, id, {
         status: 'published',
         updatedAt: dto.updatedAt,
-        publishedAt: publishedAt || undefined,
+        publishedAt: publishedAt || (await this.nowIfScheduled(cfg, dto.resource, id)),
       }),
     );
   }
@@ -329,6 +343,26 @@ export class BlogService {
     return this.attempt(() =>
       this.ghost.uploadImage(cfg, { buffer: file.buffer, mimetype: type, filename }),
     );
+  }
+
+  /**
+   * "Publicar agora" num post agendado precisa trocar a data: o Ghost publicaria na hora, mas
+   * guardando a data futura (o post apareceria no site com data de amanhã e preso no topo).
+   */
+  private async nowIfScheduled(cfg: GhostConfig, resource: BlogResource, id: string): Promise<string | undefined> {
+    const { publishedAt } = await this.ghost.read(cfg, resource, id);
+    const now = new Date();
+    return publishedAt && new Date(publishedAt) > now ? now.toISOString() : undefined;
+  }
+
+  private assertDateFits(status: string, value: string) {
+    const future = new Date(publishedAtIso(value)).getTime() > Date.now() + 30_000;
+    if (status === 'published' && future) {
+      throw new BadRequestException('Post publicado não pode ter data no futuro. Para isso, despublique e agende.');
+    }
+    if (status === 'scheduled' && !future) {
+      throw new BadRequestException('A data de agendamento precisa estar no futuro.');
+    }
   }
 
   private write(dto: SaveBlogPostDto): BlogWriteInput {

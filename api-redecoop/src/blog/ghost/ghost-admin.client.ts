@@ -1,12 +1,13 @@
 import { GhostApiError } from './ghost-api.error';
 import { createGhostAdminJwt } from './ghost-jwt';
-import { mapAuthor, mapPost, mapTag, toGhostDocument } from './ghost-map';
+import { mapAuthor, mapPost, mapPostRef, mapTag, toGhostDocument } from './ghost-map';
 import { buildGhostFilter, ghostOrder } from './ghost-query';
 import {
   BlogAuthor,
   BlogList,
   BlogListQuery,
   BlogPost,
+  BlogPostRef,
   BlogResource,
   BlogTag,
   BlogWriteInput,
@@ -17,6 +18,8 @@ import {
 } from './ghost.types';
 
 const PLURAL: Record<BlogResource, 'posts' | 'pages'> = { post: 'posts', page: 'pages' };
+
+const REF_FIELDS = 'id,slug,status,visibility,updated_at,published_at,canonical_url';
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 50;
@@ -207,6 +210,28 @@ export class GhostAdminClient {
     return this.one(data, resource);
   }
 
+  /** Leitura leve, sem o texto. */
+  async reference(cfg: GhostConfig, id: string): Promise<BlogPostRef> {
+    const data = await this.call<any>(cfg, 'GET', `posts/${id}/`, { query: { fields: REF_FIELDS } });
+    const raw = data?.posts?.[0];
+    if (!raw?.id) throw new GhostApiError('Resposta inesperada do Ghost.', 502);
+    return mapPostRef(raw);
+  }
+
+  /** Posts públicos que entraram no ar (na hora ou agendados) ou mudaram desde `since`. */
+  async publicSince(cfg: GhostConfig, since: Date): Promise<BlogPostRef[]> {
+    const at = since.toISOString();
+    const data = await this.call<any>(cfg, 'GET', 'posts/', {
+      query: {
+        filter: `status:published+visibility:public+(updated_at:>'${at}',published_at:>'${at}')`,
+        fields: REF_FIELDS,
+        order: 'updated_at desc',
+        limit: '50',
+      },
+    });
+    return (data?.posts || []).map(mapPostRef);
+  }
+
   async create(cfg: GhostConfig, resource: BlogResource, input: BlogWriteInput): Promise<BlogPost> {
     const name = this.collection(resource);
     const data = await this.call<any>(cfg, 'POST', `${name}/`, {
@@ -237,7 +262,7 @@ export class GhostAdminClient {
   }
 
   async tags(cfg: GhostConfig): Promise<BlogTag[]> {
-    return this.collect(cfg, 'tags/', 'tags', mapTag);
+    return this.collect(cfg, 'tags/', 'tags', mapTag, { include: 'count.posts', order: 'name asc' });
   }
 
   async createTag(

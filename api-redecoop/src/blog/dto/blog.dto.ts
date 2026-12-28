@@ -103,13 +103,14 @@ export class BlogResourceDto {
   resource: BlogResource;
 }
 
+/** Os limites de tamanho são os do banco do Ghost: passar deles devolve um erro em inglês. */
 export class SaveBlogPostDto {
   @IsIn(RESOURCES)
   resource: BlogResource;
 
   @IsOptional()
   @IsString()
-  @MaxLength(2000)
+  @MaxLength(255)
   title?: string;
 
   @IsOptional()
@@ -124,7 +125,7 @@ export class SaveBlogPostDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(2000)
+  @MaxLength(300)
   customExcerpt?: string;
 
   @IsOptional()
@@ -151,7 +152,7 @@ export class SaveBlogPostDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(500)
+  @MaxLength(191)
   featureImageAlt?: string;
 
   @IsOptional()
@@ -267,6 +268,14 @@ export class BulkBlogDto {
   @IsString()
   @MaxLength(40)
   publishedAt?: string;
+}
+
+export class ConnectGoogleDto {
+  /** Conteúdo do arquivo JSON da conta de serviço. */
+  @IsString()
+  @MinLength(50)
+  @MaxLength(10_000)
+  credentials: string;
 }
 
 export class SaveBlogTagDto {

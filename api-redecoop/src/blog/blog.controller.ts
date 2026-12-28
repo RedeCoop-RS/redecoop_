@@ -23,12 +23,15 @@ import {
   BlogActionDto,
   BlogResourceDto,
   BulkBlogDto,
+  ConnectGoogleDto,
   ListBlogDto,
   SaveBlogPostDto,
   SaveBlogTagDto,
   SaveGhostConnectionDto,
   TestGhostConnectionDto,
 } from './dto/blog.dto';
+import { BlogSearchService } from './search/blog-search.service';
+import { GoogleSearchConsoleService } from './search/google-search-console.service';
 import { BlogSuperAdminGuard } from './security/blog-super-admin.guard';
 
 interface AuthRequest extends Request {
@@ -45,7 +48,11 @@ interface AuthRequest extends Request {
 @Controller('root/blog')
 @UseGuards(BlogSuperAdminGuard)
 export class BlogController {
-  constructor(private readonly blog: BlogService) {}
+  constructor(
+    private readonly blog: BlogService,
+    private readonly search: BlogSearchService,
+    private readonly google: GoogleSearchConsoleService,
+  ) {}
 
   @Get('connection')
   @ApiOperation({ summary: 'Status da conexão com o Ghost (sem a chave)' })
@@ -71,15 +78,36 @@ export class BlogController {
     return this.blog.testConnection(dto);
   }
 
+  @Get('google')
+  @ApiOperation({ summary: 'Search Console conectado? (sem a chave)' })
+  googleConnection() {
+    return this.google.view();
+  }
+
+  @Put('google')
+  @ApiOperation({ summary: 'Conectar o Search Console com uma conta de serviço' })
+  connectGoogle(@Req() req: AuthRequest, @Body() dto: ConnectGoogleDto) {
+    return this.google.connect(this.userId(req), dto.credentials);
+  }
+
+  @Delete('google')
+  disconnectGoogle() {
+    return this.google.disconnect();
+  }
+
   @Get('posts')
-  posts(@Query() query: ListBlogDto) {
-    return this.blog.list(query);
+  async posts(@Query() query: ListBlogDto) {
+    const list = await this.blog.list(query);
+    const published = list.items.filter((item) => item.resource === 'post' && item.status === 'published');
+    return { ...list, search: await this.search.summaries(published.map((item) => item.id)) };
   }
 
   @Post('posts/bulk')
-  @ApiOperation({ summary: 'Publicar, derrubar, destacar ou excluir vários itens' })
-  bulk(@Body() dto: BulkBlogDto) {
-    return this.blog.bulk(dto);
+  @ApiOperation({ summary: 'Publicar, despublicar, destacar ou excluir vários itens' })
+  async bulk(@Body() dto: BulkBlogDto) {
+    const result = await this.blog.bulk(dto);
+    this.search.kick();
+    return result;
   }
 
   @Post('posts')
@@ -92,9 +120,23 @@ export class BlogController {
     return this.blog.read(id, query.resource);
   }
 
+  @Get('posts/:id/search')
+  @ApiOperation({ summary: 'Situação do post nos buscadores (no ar, avisado, indexado)' })
+  searchStatus(@Param('id') id: string) {
+    return this.search.status(id);
+  }
+
+  @Post('posts/:id/search')
+  @ApiOperation({ summary: 'Avisar os buscadores de novo sobre este post' })
+  notifySearch(@Param('id') id: string) {
+    return this.search.notifyNow(id);
+  }
+
   @Put('posts/:id')
-  update(@Param('id') id: string, @Body() dto: SaveBlogPostDto) {
-    return this.blog.update(id, dto);
+  async update(@Param('id') id: string, @Body() dto: SaveBlogPostDto) {
+    const post = await this.blog.update(id, dto);
+    if (post.status === 'published') this.search.kick();
+    return post;
   }
 
   @Delete('posts/:id')
@@ -103,13 +145,15 @@ export class BlogController {
   }
 
   @Post('posts/:id/publish')
-  @ApiOperation({ summary: 'Subir (publicar). Data futura vira agendamento.' })
-  publish(@Param('id') id: string, @Body() dto: BlogActionDto) {
-    return this.blog.publish(id, dto);
+  @ApiOperation({ summary: 'Publicar. Data futura vira agendamento.' })
+  async publish(@Param('id') id: string, @Body() dto: BlogActionDto) {
+    const post = await this.blog.publish(id, dto);
+    this.search.kick();
+    return post;
   }
 
   @Post('posts/:id/unpublish')
-  @ApiOperation({ summary: 'Derrubar (voltar para rascunho)' })
+  @ApiOperation({ summary: 'Despublicar (voltar para rascunho)' })
   unpublish(@Param('id') id: string, @Body() dto: BlogActionDto) {
     return this.blog.unpublish(id, dto);
   }

@@ -13,6 +13,8 @@ export interface BlogTag {
   slug: string;
   description: string | null;
   updatedAt: string;
+  /** Quantos posts usam a tag; só vem na listagem de tags. */
+  postCount?: number;
 }
 
 export interface BlogAuthor {
@@ -57,6 +59,17 @@ export interface BlogPost {
   authors: BlogAuthor[];
   readingTime: number;
   wordCount: number;
+}
+
+/** Só o necessário para saber se o post mudou e onde ele fica no site. */
+export interface BlogPostRef {
+  id: string;
+  slug: string;
+  status: string;
+  visibility: string;
+  updatedAt: string;
+  publishedAt: string | null;
+  canonicalUrl: string | null;
 }
 
 export interface BlogList {
