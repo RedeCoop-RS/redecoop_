@@ -21,6 +21,9 @@ export const GHOST_KEY = process.env.VITE_GHOST_API_KEY ?? '0cd73f92f827f0cfa64b
 export const CONTACT_EMAIL = process.env.VITE_CONTACT_EMAIL ?? 'contato@redecooprs.com.br'
 const GHOST_VERSION = 'v6.0'
 const GHOST_TIMEOUT_MS = Number(process.env.GHOST_TIMEOUT_MS || 10000)
+/** Hub WebSub do Google: quem publica avisa o hub, e o hub lê o feed na hora. */
+export const WEBSUB_HUB = 'https://pubsubhubbub.appspot.com/'
+export const FEED_PATH = '/blog/feed.xml'
 
 export function escapeHtml(s) {
   return String(s)
@@ -28,6 +31,11 @@ export function escapeHtml(s) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
+}
+
+/** Texto para XML: além do escape, tira caracteres de controle (colar do Word) que invalidam o arquivo inteiro. */
+function escapeXml(s) {
+  return escapeHtml(String(s ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, ''))
 }
 
 export function absoluteUrl(pathOrUrl) {
@@ -70,7 +78,8 @@ export function applySeo(html, opts) {
   const pageTitle = fullTitle(title)
   const url = canonical || `${SITE_URL}${path === '/' ? '/' : path}`
   const imageUrl = absoluteUrl(image)
-  const robots = noindex ? 'noindex, nofollow' : 'index, follow'
+  // max-image-preview:large deixa o Google (busca e Discover) usar a foto grande do post.
+  const robots = noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'
   const ogTitle = social.ogTitle || pageTitle
   const ogDescription = social.ogDescription || description
   const twitterImage = social.twitterImage ? absoluteUrl(social.twitterImage) : imageUrl
@@ -92,8 +101,14 @@ export function applySeo(html, opts) {
   out = setOrInsertMeta(out, 'property', 'og:description', ogDescription)
   out = setOrInsertMeta(out, 'property', 'og:url', url)
   out = setOrInsertMeta(out, 'property', 'og:image', imageUrl)
-  out = setOrInsertMeta(out, 'property', 'og:image:width', OG_IMAGE_WIDTH)
-  out = setOrInsertMeta(out, 'property', 'og:image:height', OG_IMAGE_HEIGHT)
+  // Só a imagem padrão tem tamanho conhecido. Dizer 1200x630 para uma foto de outro tamanho corta a prévia.
+  if (imageUrl === absoluteUrl(DEFAULT_IMAGE)) {
+    out = setOrInsertMeta(out, 'property', 'og:image:width', OG_IMAGE_WIDTH)
+    out = setOrInsertMeta(out, 'property', 'og:image:height', OG_IMAGE_HEIGHT)
+  } else {
+    out = removeMeta(out, 'property', 'og:image:width')
+    out = removeMeta(out, 'property', 'og:image:height')
+  }
 
   out = setOrInsertMeta(out, 'name', 'twitter:card', 'summary_large_image')
   out = setOrInsertMeta(out, 'name', 'twitter:title', social.twitterTitle || ogTitle)
@@ -327,7 +342,7 @@ export function blogIndexHtml(shell, posts) {
 function urlEntry({ loc, lastmod, changefreq, priority }) {
   return [
     '  <url>',
-    `    <loc>${escapeHtml(loc)}</loc>`,
+    `    <loc>${escapeXml(loc)}</loc>`,
     lastmod ? `    <lastmod>${new Date(lastmod).toISOString()}</lastmod>` : null,
     changefreq ? `    <changefreq>${changefreq}</changefreq>` : null,
     priority ? `    <priority>${priority}</priority>` : null,
@@ -337,16 +352,24 @@ function urlEntry({ loc, lastmod, changefreq, priority }) {
     .join('\n')
 }
 
+function changedAt(post) {
+  return post.updated_at || post.published_at
+}
+
+function newestChange(posts) {
+  return posts.reduce((max, p) => {
+    const at = changedAt(p)
+    return at && (!max || new Date(at) > new Date(max)) ? at : max
+  }, null)
+}
+
 /**
  * sitemap.xml: rotas estáticas + posts públicos com canônica própria.
  * `lastmod` vem do Ghost (updated_at): é o sinal que o Google usa para voltar a uma URL.
  */
 export function sitemapXml(posts) {
   const listed = posts.filter((p) => isIndexablePost(p) && postIsOwnCanonical(p))
-  const newest = listed.reduce((max, p) => {
-    const at = p.updated_at || p.published_at
-    return at && (!max || at > max) ? at : max
-  }, null)
+  const newest = newestChange(listed)
   const entries = [
     ...staticRoutes.map((r) =>
       urlEntry({
@@ -376,5 +399,69 @@ export function sitemapXml(posts) {
 
 export const SITEMAP_FIELDS = 'slug,updated_at,published_at,visibility,canonical_url'
 
+const FEED_LIMIT = 50
+
+/**
+ * Feed Atom do blog (/blog/feed.xml), com o hub WebSub declarado.
+ * O Google aceita Atom como sitemap (campos link e updated) e recomenda WebSub para avisar
+ * mudanças na hora: o painel avisa o hub ao publicar e o hub busca este arquivo.
+ * Ordem: alterados mais recentemente primeiro, para um post antigo editado também aparecer.
+ */
+export function feedXml(posts) {
+  const route = staticRoutes.find((r) => r.path === '/blog')
+  const listed = posts
+    .filter((p) => isIndexablePost(p) && postIsOwnCanonical(p))
+    .sort((a, b) => new Date(changedAt(b)) - new Date(changedAt(a)))
+    .slice(0, FEED_LIMIT)
+  const self = `${SITE_URL}${FEED_PATH}`
+  const iso = (value) => new Date(value).toISOString()
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="pt-BR">',
+    `  <title>Blog ${escapeXml(SITE_NAME)}</title>`,
+    `  <subtitle>${escapeXml(route.description)}</subtitle>`,
+    `  <id>${escapeXml(SITE_URL)}/blog</id>`,
+    `  <link rel="self" type="application/atom+xml" href="${escapeXml(self)}" />`,
+    `  <link rel="alternate" type="text/html" href="${escapeXml(SITE_URL)}/blog" />`,
+    `  <link rel="hub" href="${escapeXml(WEBSUB_HUB)}" />`,
+    `  <updated>${iso(newestChange(listed) || 0)}</updated>`,
+    `  <author><name>${escapeXml(SITE_NAME)}</name></author>`,
+    ...listed.map((post) => {
+      const url = escapeXml(`${SITE_URL}/blog/${post.slug}`)
+      const summary = plain(post.custom_excerpt || post.excerpt || '')
+      return [
+        '  <entry>',
+        `    <title>${escapeXml(post.title || post.slug)}</title>`,
+        `    <id>${url}</id>`,
+        `    <link rel="alternate" type="text/html" href="${url}" />`,
+        `    <published>${iso(post.published_at || changedAt(post))}</published>`,
+        `    <updated>${iso(changedAt(post))}</updated>`,
+        summary ? `    <summary>${escapeXml(summary)}</summary>` : null,
+        '  </entry>',
+      ]
+        .filter(Boolean)
+        .join('\n')
+    }),
+    '</feed>',
+    '',
+  ].join('\n')
+}
+
+/** Campos leves para a lista do blog e o feed. */
+export const LIST_FIELDS = 'slug,title,custom_excerpt,excerpt,updated_at,published_at,visibility,canonical_url'
+
 /** Shell do Vite sem SEO de rota, gravado pelo prerender. O blog-live.mjs parte dele. */
 export const SHELL_FILE = '_shell.html'
+
+/**
+ * Endereços usados no build, gravados em dist/_live.json. Sem isto, uma imagem gerada com outro
+ * --build-arg (homologação, teste local) subia o blog ao vivo lendo o Ghost de produção.
+ */
+export function liveConfig() {
+  return {
+    VITE_SITE_URL: SITE_URL,
+    VITE_GHOST_URL: GHOST_URL,
+    VITE_GHOST_API_KEY: GHOST_KEY,
+    VITE_CONTACT_EMAIL: CONTACT_EMAIL,
+  }
+}

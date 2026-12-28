@@ -7,7 +7,7 @@
  *   dist/{rota}/index.html
  *   dist/blog/{slug}/index.html
  *   dist/404.html
- *   dist/_shell.html (shell do Vite, base do blog-live.mjs em produção)
+ *   dist/_shell.html e dist/_live.json (shell do Vite e endereços do build, usados pelo blog-live.mjs)
  *   dist/cooperativas/index.html + dist/completar-cadastro/index.html (SPA noindex)
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync } from 'node:fs'
@@ -23,8 +23,10 @@ import {
   fetchAllPosts,
   postPageHtml,
   blogIndexHtml,
+  liveConfig,
   SHELL_FILE,
 } from './seo-render.mjs'
+import { LIVE_CONFIG_FILE } from './live-config.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const DIST = join(__dirname, '..', 'dist')
@@ -65,6 +67,7 @@ async function main() {
   ensureOgDefault()
   const shell = readFileSync(shellPath, 'utf8')
   writeFileSync(join(DIST, SHELL_FILE), shell)
+  writeFileSync(join(DIST, LIVE_CONFIG_FILE), `${JSON.stringify(liveConfig(), null, 2)}\n`)
 
   const websiteLd = {
     '@context': 'https://schema.org',

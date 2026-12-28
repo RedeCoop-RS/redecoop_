@@ -107,7 +107,7 @@ export function Seo({
     document.title = fullTitle
 
     setMeta('name', 'description', description)
-    setMeta('name', 'robots', noindex ? 'noindex, nofollow' : 'index, follow')
+    setMeta('name', 'robots', noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large')
     setCanonical(url)
 
     setMeta('property', 'og:site_name', SITE_NAME)
@@ -117,8 +117,10 @@ export function Seo({
     setMeta('property', 'og:description', ogDescription)
     setMeta('property', 'og:url', url)
     setMeta('property', 'og:image', imageUrl)
-    setMeta('property', 'og:image:width', OG_IMAGE_WIDTH)
-    setMeta('property', 'og:image:height', OG_IMAGE_HEIGHT)
+    // Só a imagem padrão tem tamanho conhecido (mesma regra de scripts/seo-render.mjs).
+    const isDefaultImage = image === DEFAULT_IMAGE
+    setMeta('property', 'og:image:width', isDefaultImage ? OG_IMAGE_WIDTH : undefined)
+    setMeta('property', 'og:image:height', isDefaultImage ? OG_IMAGE_HEIGHT : undefined)
 
     setMeta('property', 'article:published_time', article?.publishedTime)
     setMeta('property', 'article:modified_time', article?.modifiedTime)

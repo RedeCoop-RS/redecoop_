@@ -4,3 +4,4 @@ Disallow: /cooperativas
 Disallow: /completar-cadastro/
 
 Sitemap: https://redecooprs.com.br/sitemap.xml
+Sitemap: https://redecooprs.com.br/blog/feed.xml

@@ -4,38 +4,48 @@
  * Por que existe: o site é estático e o prerender só conhece os posts que existiam no build.
  * Um post publicado depois disso não tinha arquivo, e o nginx respondia 404 para o Google
  * até o próximo deploy. Aqui o nginx pergunta primeiro a este servidor por:
- *   /blog/:slug   → HTML do post com título, descrição, canônica, Open Graph e JSON-LD
- *   /blog         → lista com links para todos os posts
- *   /sitemap.xml  → sitemap com os posts publicados até agora (lastmod = updated_at do Ghost)
+ *   /blog/:slug     → HTML do post com título, descrição, canônica, Open Graph e JSON-LD
+ *   /blog           → lista com links para todos os posts
+ *   /blog/feed.xml  → feed Atom com o hub WebSub do Google (o painel avisa o hub ao publicar)
+ *   /sitemap.xml    → sitemap com os posts publicados até agora (lastmod = updated_at do Ghost)
  * Resposta 404 = post não existe (o nginx mostra o 404.html). Se o Ghost cair e não houver
  * cópia em cache, responde 502 e o nginx volta para os arquivos gerados no build.
  *
- * Só usa módulos do Node. Variáveis: WEBSITE_DIST, BLOG_LIVE_PORT, BLOG_LIVE_HOST,
- * BLOG_LIVE_TTL_SECONDS e as mesmas VITE_GHOST_URL / VITE_GHOST_API_KEY / VITE_SITE_URL do build.
+ * Só usa módulos do Node. Variáveis: WEBSITE_DIST, BLOG_LIVE_PORT, BLOG_LIVE_HOST e
+ * BLOG_LIVE_TTL_SECONDS. Endereço do site e do Ghost vêm do build (dist/_live.json);
+ * VITE_GHOST_URL / VITE_GHOST_API_KEY / VITE_SITE_URL no container vencem, se definidas.
  */
 import http from 'node:http'
+import { createHash } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import {
+import { applyLiveConfig } from './live-config.mjs'
+
+const DIST = process.env.WEBSITE_DIST || join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
+applyLiveConfig(DIST)
+
+const {
+  FEED_PATH,
+  LIST_FIELDS,
   SHELL_FILE,
   SITEMAP_FIELDS,
   blogIndexHtml,
+  feedXml,
   fetchAllPosts,
   fetchPostBySlug,
   postPageHtml,
   sitemapXml,
-} from './seo-render.mjs'
+} = await import('./seo-render.mjs')
 
-const DIST = process.env.WEBSITE_DIST || join(dirname(fileURLToPath(import.meta.url)), '..', 'dist')
 const PORT = Number(process.env.BLOG_LIVE_PORT || 4010)
 const HOST = process.env.BLOG_LIVE_HOST || '127.0.0.1'
-const TTL_MS = Math.max(5, Number(process.env.BLOG_LIVE_TTL_SECONDS || 60)) * 1000
-const MISS_TTL_MS = 15_000
+// Curto de propósito: é o tempo máximo entre "Publicar" no painel e o post (e o feed) no ar.
+const TTL_MS = Math.max(2, Number(process.env.BLOG_LIVE_TTL_SECONDS || 15)) * 1000
+const MISS_TTL_MS = Math.min(TTL_MS, 10_000)
 const MAX_ENTRIES = 500
 // Slugs do Ghost: minúsculas, números e hífen.
 const SLUG = /^[a-z0-9][a-z0-9-]{0,190}$/
-const LIST_FIELDS = 'slug,title,custom_excerpt,excerpt,updated_at,published_at,visibility,canonical_url'
 
 let shellCache = { mtimeMs: 0, html: '' }
 
@@ -60,7 +70,8 @@ async function cached(key, produce) {
   if (inflight.has(key)) return inflight.get(key)
   const job = produce()
     .then((result) => {
-      const entry = { ...result, expires: Date.now() + (result.status === 404 ? MISS_TTL_MS : TTL_MS) }
+      const etag = result.body ? `"${createHash('sha1').update(result.body).digest('base64url')}"` : null
+      const entry = { ...result, etag, expires: Date.now() + (result.status === 404 ? MISS_TTL_MS : TTL_MS) }
       cache.delete(key)
       cache.set(key, entry)
       if (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value)
@@ -86,6 +97,13 @@ async function route(pathname) {
       status: 200,
       type: 'application/xml; charset=utf-8',
       body: sitemapXml(await fetchAllPosts({ fields: SITEMAP_FIELDS })),
+    }))
+  }
+  if (pathname === FEED_PATH) {
+    return cached('feed', async () => ({
+      status: 200,
+      type: 'application/atom+xml; charset=utf-8',
+      body: feedXml(await fetchAllPosts({ fields: LIST_FIELDS })),
     }))
   }
   if (pathname === '/blog' || pathname === '/blog/') {
@@ -129,11 +147,20 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(result.status).end()
       return
     }
-    res.writeHead(200, {
+    const headers = {
       'content-type': result.type,
       'cache-control': 'public, max-age=60',
+      etag: result.etag,
       'x-blog-live': '1',
-    })
+    }
+    // Leitores de feed e buscadores mandam If-None-Match: sem mudança, nada é reenviado.
+    // O nginx troca o ETag forte por fraco (W/) quando comprime; compara sem esse prefixo.
+    const known = String(req.headers['if-none-match'] || '').replace(/W\//g, '')
+    if (known.split(/\s*,\s*/).includes(result.etag)) {
+      res.writeHead(304, headers).end()
+      return
+    }
+    res.writeHead(200, headers)
     res.end(req.method === 'HEAD' ? undefined : result.body)
   } catch (error) {
     console.warn(`[blog-live] ${url.pathname}: ${error.message}`)

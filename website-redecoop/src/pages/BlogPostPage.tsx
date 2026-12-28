@@ -79,6 +79,7 @@ export function BlogPostPage() {
   const { slug } = useParams<{ slug: string }>()
   const [post, setPost] = useState<GhostPost | null>(null)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [progress, setProgress] = useState(0)
 
   useEffect(() => {
@@ -86,7 +87,7 @@ export function BlogPostPage() {
     ghostService
       .getPostBySlug(slug)
       .then(setPost)
-      .catch(() => setPost(null))
+      .catch(() => setFailed(true))
       .finally(() => setLoading(false))
   }, [slug])
 
@@ -119,10 +120,25 @@ export function BlogPostPage() {
   if (loading) {
     return (
       <>
-        {/* Sem noindex aqui: o Google pode ler a página antes do fim da busca e descartar o post. */}
-        <Seo title="Carregando artigo…" path={slug ? `/blog/${slug}` : '/blog'} />
+        {/* Sem <Seo> aqui: o servidor já mandou título, descrição e canônica do post no HTML. */}
         <Navbar />
         <div className="py-32 text-center text-grey">Carregando artigo...</div>
+        <Footer withMarginTop={false} />
+      </>
+    )
+  }
+
+  // Falha passageira (Ghost ou rede) não é "não existe": sem noindex, senão o Google tira o post do ar.
+  if (failed) {
+    return (
+      <>
+        <Navbar />
+        <div className="py-32 text-center">
+          <h1 className="text-2xl font-bold">Não foi possível carregar o artigo agora</h1>
+          <button type="button" className="text-green mt-4 inline-block font-semibold" onClick={() => window.location.reload()}>
+            Tentar de novo
+          </button>
+        </div>
         <Footer withMarginTop={false} />
       </>
     )
