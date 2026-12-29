@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import DOMPurify from 'dompurify'
 import { ArrowLeft, Clock, Share2 } from 'lucide-react'
@@ -73,6 +73,12 @@ function buildPostJsonLd(post: GhostPost, url: string, image: string): object[] 
       ],
     },
   ]
+}
+
+/** Pergunta e resposta ("Toggle") do Ghost: no tema dele quem abre e fecha é um script; aqui, este clique. */
+function toggleGhostCard(event: MouseEvent<HTMLElement>) {
+  const card = (event.target as Element).closest('.kg-toggle-heading')?.parentElement
+  if (card) card.dataset.kgToggleState = card.dataset.kgToggleState === 'close' ? 'open' : 'close'
 }
 
 export function BlogPostPage() {
@@ -232,7 +238,15 @@ export function BlogPostPage() {
                 alt={post.feature_image_alt || post.title}
               />
               {post.feature_image_caption && !isGhostCaptionPlaceholder(post.feature_image_caption) && (
-                <figcaption>{post.feature_image_caption}</figcaption>
+                // O Ghost guarda a legenda em HTML (crédito com link, por exemplo).
+                <figcaption
+                  dangerouslySetInnerHTML={{
+                    __html: DOMPurify.sanitize(post.feature_image_caption, {
+                      ALLOWED_TAGS: ['a', 'strong', 'b', 'em', 'i', 'u', 'br'],
+                      ALLOWED_ATTR: ['href'],
+                    }),
+                  }}
+                />
               )}
             </figure>
           )}
@@ -265,6 +279,7 @@ export function BlogPostPage() {
 
           <div
             className="blog-article__body"
+            onClick={toggleGhostCard}
             dangerouslySetInnerHTML={{ __html: safeHtml }}
           />
 

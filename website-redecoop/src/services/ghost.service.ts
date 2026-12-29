@@ -30,6 +30,8 @@ export function rewriteGhostHtml(html: string): string {
   return html
     .replace(/(src|href)="\/content\//g, `$1="${environment.ghostUrl}/content/`)
     .replace(/(src|href)="\/media\//g, `$1="${environment.ghostUrl}/media/`)
+    // Os botões do player do Ghost só funcionam com o script do tema dele: usa os do navegador.
+    .replace(/<(video|audio)\b(?![^>]*\bcontrols\b)/g, '<$1 controls')
 }
 
 export function isGhostCaptionPlaceholder(caption?: string) {
