@@ -40,6 +40,7 @@ describe('GoogleSearchConsoleService', () => {
       account: 'painel@projeto.iam.gserviceaccount.com',
       property: 'sc-domain:redecooprs.com.br',
       error: null,
+      noticesOff: null,
     });
     expect(engines.submitSitemap.mock.calls.map((call) => call[2])).toEqual([
       'https://redecooprs.com.br/sitemap.xml',

@@ -62,6 +62,8 @@ interface Job {
   manual: boolean;
   checks: number;
   nextAt: number;
+  /** Post avisado há pouco e editado de novo: espera o intervalo entre avisos. */
+  resting?: boolean;
 }
 
 /** De 5 em 5 segundos nos primeiros 2 minutos (o normal é menos de 20s); depois vai espaçando. */
@@ -219,6 +221,7 @@ export class BlogSearchService implements OnModuleInit, OnModuleDestroy {
         job.nextAt = row.noticedAt.getTime() + wait;
       } else if (row?.noticedAt && row.slug === post.slug) {
         job.nextAt = Math.max(now, row.noticedAt.getTime() + GAP_MS);
+        job.resting = job.nextAt > now;
       }
       this.jobs.set(post.id, job);
     }
@@ -230,6 +233,7 @@ export class BlogSearchService implements OnModuleInit, OnModuleDestroy {
 
   private async run(job: Job, now: number): Promise<void> {
     const { post } = job;
+    job.resting = false;
     const check = await checkLive(siteOrigin(), post.slug, post.updatedAt, this.http);
     this.peeks.set(post.id, { until: now + PEEK_MS, version: post.updatedAt, check });
     if (!check.listed && !(check.unreachable && job.checks >= BLIND_AFTER)) {
@@ -327,7 +331,7 @@ export class BlogSearchService implements OnModuleInit, OnModuleDestroy {
       return sent.length ? step(key, 'failed', sent[0].at, sent[0].error) : step(key, 'waiting');
     };
 
-    const waitingGap = job && !job.only && job.nextAt > now + 20 * SECOND ? new Date(job.nextAt).toISOString() : null;
+    const nextAt = job?.resting ? new Date(job.nextAt).toISOString() : null;
     const steps: SearchStep[] = [
       !live || live.page ? step('page', 'done', row?.liveAt) : step('page', 'waiting', null, live.problem),
       !live || live.listed ? step('listed', 'done', row?.liveAt) : step('listed', 'waiting', null, live.page ? live.problem : null),
@@ -340,9 +344,9 @@ export class BlogSearchService implements OnModuleInit, OnModuleDestroy {
       reason: null,
       url: live?.url || `${siteOrigin()}/blog/${post.slug}`,
       steps,
-      pending: !waitingGap && steps.slice(0, 4).some((item) => item.state === 'waiting'),
-      nextAt: waitingGap,
-      canNotify: !job || Boolean(waitingGap),
+      pending: !nextAt && steps.slice(0, 4).some((item) => item.state === 'waiting'),
+      nextAt,
+      canNotify: !job || Boolean(nextAt),
       googleConnected: Boolean(access),
     };
   }

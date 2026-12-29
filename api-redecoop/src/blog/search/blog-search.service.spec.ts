@@ -122,6 +122,16 @@ describe('BlogSearchService', () => {
     expect(await service.summaries([ID])).toEqual({ [ID]: 'noticed' });
   });
 
+  it('consultado no meio do envio, diz que está avisando, e não que o próximo aviso é daqui a 1 minuto', async () => {
+    live.set('safra', post().updatedAt);
+    let during: Awaited<ReturnType<BlogSearchService['status']>> | undefined;
+    engines.pingHub.mockImplementation(async () => {
+      during = await service.status(ID);
+    });
+    await wait(5000);
+    expect(during).toMatchObject({ pending: true, nextAt: null, canNotify: false });
+  });
+
   it('não repete o aviso depois de reiniciar a API', async () => {
     live.set('safra', post().updatedAt);
     await wait(5000);

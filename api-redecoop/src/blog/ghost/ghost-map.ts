@@ -100,7 +100,7 @@ function assign(target: Record<string, unknown>, key: string, value: unknown) {
 export function toGhostDocument(input: BlogWriteInput): Record<string, unknown> {
   const post: Record<string, unknown> = {};
   assign(post, 'title', input.title);
-  if (input.html !== undefined) post.html = sanitizeBlogHtml(input.html);
+  if (input.html !== undefined) post.html = sanitizeBlogHtml(input.html, input.storedHtml);
   if (input.lexical !== undefined) post.lexical = input.lexical;
   if (input.mobiledoc !== undefined) post.mobiledoc = input.mobiledoc;
   if (input.slug) post.slug = input.slug.trim();

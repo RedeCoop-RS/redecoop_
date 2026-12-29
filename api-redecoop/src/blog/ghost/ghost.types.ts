@@ -95,6 +95,8 @@ export interface GhostSiteInfo {
 export interface BlogWriteInput {
   title?: string;
   html?: string;
+  /** HTML que o post tem hoje no Ghost, para devolver intactos os cartões que o painel não edita. */
+  storedHtml?: string;
   lexical?: string | null;
   mobiledoc?: string | null;
   slug?: string | null;

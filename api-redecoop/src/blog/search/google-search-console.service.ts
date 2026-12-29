@@ -11,6 +11,8 @@ export interface GoogleConnectionView {
   account: string | null;
   property: string | null;
   error: string | null;
+  /** Por que os avisos automáticos estão desligados neste servidor; null = ligados. */
+  noticesOff: string | null;
 }
 
 export interface GoogleAccess {
@@ -64,7 +66,13 @@ export class GoogleSearchConsoleService {
     } catch (cause) {
       error = this.message(cause);
     }
-    return { connected: Boolean(row) && !error, account: row?.account || null, property: row?.property || null, error };
+    return {
+      connected: Boolean(row) && !error,
+      account: row?.account || null,
+      property: row?.property || null,
+      error,
+      noticesOff: searchOffReason(),
+    };
   }
 
   /** Confere o acesso, entrega o sitemap e o feed ao Google e só então guarda a chave (cifrada). */

@@ -22,6 +22,7 @@ import {
 import { GhostConnection } from './entities/ghost-connection.entity';
 import { GhostApiError } from './ghost/ghost-api.error';
 import { GhostAdminClient } from './ghost/ghost-admin.client';
+import { hasSealedCard } from './ghost/ghost-html';
 import { assertGhostAdminKey } from './ghost/ghost-jwt';
 import {
   BlogAuthor,
@@ -191,7 +192,10 @@ export class BlogService {
     }
     if (dto.status && dto.publishedAt) this.assertDateFits(dto.status, dto.publishedAt);
     const cfg = await this.cfg();
-    return this.attempt(() => this.ghost.update(cfg, dto.resource, id, this.write(dto)));
+    return this.attempt(async () => {
+      const storedHtml = hasSealedCard(dto.html) ? (await this.ghost.read(cfg, dto.resource, id)).html : undefined;
+      return this.ghost.update(cfg, dto.resource, id, { ...this.write(dto), storedHtml });
+    });
   }
 
   async remove(id: string, resource: BlogResource): Promise<{ ok: true }> {
