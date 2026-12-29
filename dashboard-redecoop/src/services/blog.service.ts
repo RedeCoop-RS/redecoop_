@@ -2,6 +2,7 @@ import { ApiError, apiFetchData } from '@/lib/api'
 
 export type BlogResource = 'post' | 'page'
 export type BlogVisibility = 'public' | 'members' | 'paid'
+export type BlogStatus = 'draft' | 'published' | 'scheduled'
 
 export interface GhostSiteInfo {
   title: string
@@ -31,6 +32,7 @@ export interface BlogTag {
   slug: string
   description: string | null
   updatedAt: string
+  postCount?: number
 }
 
 export interface BlogAuthor {
@@ -78,6 +80,8 @@ export interface BlogPost {
 export interface BlogList {
   items: BlogPost[]
   pagination: { page: number; limit: number; pages: number; total: number; next: number | null; prev: number | null }
+  /** Só dos posts publicados que já foram avisados (ou estão na fila). */
+  search: Record<string, BlogSearchSummary>
 }
 
 export interface BlogWrite {
@@ -86,7 +90,7 @@ export interface BlogWrite {
   html?: string
   slug?: string
   customExcerpt?: string
-  status?: 'draft' | 'published' | 'scheduled'
+  status?: BlogStatus
   visibility?: BlogVisibility
   featured?: boolean
   publishedAt?: string
@@ -107,141 +111,34 @@ export interface BlogWrite {
   updatedAt?: string
 }
 
-export interface BlogDraft extends BlogWrite {
-  localKey: string
-  id: string | null
-  title: string
-  html: string
-  slug: string
-  customExcerpt: string
-  status: 'draft' | 'published' | 'scheduled'
-  visibility: BlogVisibility
-  featured: boolean
-  publishedAt: string
-  featureImage: string
-  featureImageAlt: string
-  featureImageCaption: string
-  metaTitle: string
-  metaDescription: string
-  ogImage: string
-  ogTitle: string
-  ogDescription: string
-  twitterImage: string
-  twitterTitle: string
-  twitterDescription: string
-  canonicalUrl: string
-  tagIds: string[]
-  authorIds: string[]
-  updatedAt: string
+export type BlogSearchSummary = 'waiting' | 'noticed' | 'indexed'
+
+export interface BlogSearchStep {
+  key: 'page' | 'listed' | 'google' | 'indexnow' | 'indexed'
+  state: 'done' | 'waiting' | 'failed' | 'off'
+  at: string | null
+  detail: string | null
+}
+
+/** Situação de um post nos buscadores. */
+export interface BlogSearchView {
+  enabled: boolean
+  reason: string | null
   url: string | null
-  wordCount: number
-  readingTime: number
-  dirty: boolean
-  htmlDirty: boolean
-  conflict: boolean
+  steps: BlogSearchStep[]
+  pending: boolean
+  nextAt: string | null
+  canNotify: boolean
+  googleConnected: boolean
 }
 
-export function emptyDraft(resource: BlogResource, authorId?: string): BlogDraft {
-  return {
-    localKey: `novo-${Date.now()}`,
-    id: null,
-    resource,
-    title: '',
-    html: '<p></p>',
-    slug: '',
-    customExcerpt: '',
-    status: 'draft',
-    visibility: 'public',
-    featured: false,
-    publishedAt: '',
-    featureImage: '',
-    featureImageAlt: '',
-    featureImageCaption: '',
-    metaTitle: '',
-    metaDescription: '',
-    ogImage: '',
-    ogTitle: '',
-    ogDescription: '',
-    twitterImage: '',
-    twitterTitle: '',
-    twitterDescription: '',
-    canonicalUrl: '',
-    tagIds: [],
-    authorIds: authorId ? [authorId] : [],
-    updatedAt: '',
-    url: null,
-    wordCount: 0,
-    readingTime: 0,
-    dirty: false,
-    htmlDirty: false,
-    conflict: false,
-  }
-}
-
-export function draftFromPost(post: BlogPost): BlogDraft {
-  const status = post.status === 'published' || post.status === 'scheduled' ? post.status : 'draft'
-  return {
-    localKey: post.id,
-    id: post.id,
-    resource: post.resource,
-    title: post.title,
-    html: post.html || '<p></p>',
-    slug: post.slug,
-    customExcerpt: post.customExcerpt || '',
-    status,
-    visibility: (post.visibility === 'members' || post.visibility === 'paid' ? post.visibility : 'public'),
-    featured: post.featured,
-    publishedAt: post.publishedAt || '',
-    featureImage: post.featureImage || '',
-    featureImageAlt: post.featureImageAlt || '',
-    featureImageCaption: post.featureImageCaption || '',
-    metaTitle: post.metaTitle || '',
-    metaDescription: post.metaDescription || '',
-    ogImage: post.ogImage || '',
-    ogTitle: post.ogTitle || '',
-    ogDescription: post.ogDescription || '',
-    twitterImage: post.twitterImage || '',
-    twitterTitle: post.twitterTitle || '',
-    twitterDescription: post.twitterDescription || '',
-    canonicalUrl: post.canonicalUrl || '',
-    tagIds: post.tags.map((tag) => tag.id),
-    authorIds: post.authors.map((author) => author.id),
-    updatedAt: post.updatedAt,
-    url: post.url,
-    wordCount: post.wordCount,
-    readingTime: post.readingTime,
-    dirty: false,
-    htmlDirty: false,
-    conflict: false,
-  }
-}
-
-export function toWrite(draft: BlogDraft): BlogWrite {
-  return {
-    resource: draft.resource,
-    title: draft.title.trim(),
-    ...(draft.htmlDirty ? { html: draft.html } : {}),
-    slug: draft.slug.trim() || undefined,
-    customExcerpt: draft.customExcerpt,
-    status: draft.status,
-    visibility: draft.visibility,
-    featured: draft.featured,
-    featureImage: draft.featureImage.trim() || null,
-    featureImageAlt: draft.featureImageAlt.trim() || null,
-    featureImageCaption: draft.featureImageCaption.trim() || null,
-    metaTitle: draft.metaTitle.trim() || null,
-    metaDescription: draft.metaDescription.trim() || null,
-    ogImage: draft.ogImage.trim() || null,
-    ogTitle: draft.ogTitle.trim() || null,
-    ogDescription: draft.ogDescription.trim() || null,
-    twitterImage: draft.twitterImage.trim() || null,
-    twitterTitle: draft.twitterTitle.trim() || null,
-    twitterDescription: draft.twitterDescription.trim() || null,
-    canonicalUrl: draft.canonicalUrl.trim() || null,
-    tagIds: draft.tagIds,
-    authorIds: draft.authorIds.length ? draft.authorIds : undefined,
-    updatedAt: draft.updatedAt || undefined,
-  }
+export interface GoogleConnection {
+  connected: boolean
+  account: string | null
+  property: string | null
+  error: string | null
+  /** Por que os avisos automáticos estão desligados neste servidor; null = ligados. */
+  noticesOff: string | null
 }
 
 function query(params: Record<string, string | number | undefined>) {
@@ -304,6 +201,21 @@ export const blogService = {
       method: 'POST',
       body: JSON.stringify(body),
     })
+  },
+  searchStatus(id: string) {
+    return apiFetchData<BlogSearchView>(`/root/blog/posts/${id}/search`)
+  },
+  notifySearch(id: string) {
+    return apiFetchData<BlogSearchView>(`/root/blog/posts/${id}/search`, { method: 'POST' })
+  },
+  google() {
+    return apiFetchData<GoogleConnection>('/root/blog/google')
+  },
+  connectGoogle(credentials: string) {
+    return apiFetchData<GoogleConnection>('/root/blog/google', { method: 'PUT', body: JSON.stringify({ credentials }) })
+  },
+  disconnectGoogle() {
+    return apiFetchData<GoogleConnection>('/root/blog/google', { method: 'DELETE' })
   },
   tags() {
     return apiFetchData<BlogTag[]>('/root/blog/tags')

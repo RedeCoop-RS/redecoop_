@@ -4,15 +4,23 @@ function siteOrigin(): string {
   return environment.websiteUrl.replace(/\/+$/, '')
 }
 
+export function blogSiteUrl(): string {
+  return `${siteOrigin()}/blog`
+}
+
 /** Endereço público do post no site da RedeCoop (o site lê o Ghost e mostra em /blog/:slug). */
 export function postSiteUrl(slug: string): string {
   return `${siteOrigin()}/blog/${encodeURIComponent(slug)}`
 }
 
+/** `redecooprs.com.br/blog/`, para mostrar antes do campo do endereço. */
+export function postSitePrefix(): string {
+  return `${new URL(siteOrigin()).host.replace(/^www\./, '')}/blog/`
+}
+
 /** Endereço curto, como aparece no resultado do Google. */
 export function postSiteCrumb(slug: string): string {
-  const host = new URL(siteOrigin()).host.replace(/^www\./, '')
-  return `${host} › blog › ${slug || 'endereco-do-post'}`
+  return `${new URL(siteOrigin()).host.replace(/^www\./, '')} › blog › ${slug || 'endereco-do-post'}`
 }
 
 /**
