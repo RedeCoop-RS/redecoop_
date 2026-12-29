@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Sobe a integração do Ghost de teste e imprime a Admin API key para o processo seguinte.
-// O segredo não vai para o log: só o id, e a chave completa fica em GITHUB_ENV / stdout controlado.
+// Sobe a integração do Ghost de teste e passa as chaves aos próximos passos: a Admin (API do painel)
+// e a Content (site). Os segredos não vão para o log: ficam em GITHUB_ENV e no arquivo local.
 import { appendFileSync, writeFileSync } from 'fs'
 
 const base = (process.env.GHOST_ADMIN_URL || 'http://127.0.0.1:2368').replace(/\/+$/, '')
@@ -101,6 +101,16 @@ function findAdminKey(value) {
   return '';
 }
 
+function findContentKey(value) {
+  if (!value || typeof value !== 'object') return ''
+  if (value.type === 'content' && value.secret) return String(value.secret)
+  for (const child of Array.isArray(value) ? value : Object.values(value)) {
+    const found = findContentKey(child)
+    if (found) return found
+  }
+  return ''
+}
+
 async function createIntegration(cookie) {
   const response = await fetch(`${base}/ghost/api/admin/integrations/`, {
     method: 'POST',
@@ -109,21 +119,23 @@ async function createIntegration(cookie) {
   })
   const text = await response.text()
   if (!response.ok) throw new Error(`Falha ao criar a integração (${response.status}): ${text.slice(0, 200)}`)
-  const key = findAdminKey(JSON.parse(text))
-  if (!key) throw new Error('A integração foi criada sem Admin API key.')
-  return key
+  const created = JSON.parse(text)
+  const admin = findAdminKey(created)
+  const content = findContentKey(created)
+  if (!admin || !content) throw new Error('A integração foi criada sem as chaves.')
+  return { admin, content }
 }
 
 async function main() {
   await waitReady()
   await setupOwner()
   const cookie = await login()
-  const key = await createIntegration(cookie)
-  const id = key.split(':')[0]
-  const line = `GHOST_ADMIN_URL=${base}\nGHOST_ADMIN_API_KEY=${key}\n`
+  const { admin, content } = await createIntegration(cookie)
+  const id = admin.split(':')[0]
+  const line = `GHOST_ADMIN_URL=${base}\nGHOST_ADMIN_API_KEY=${admin}\nVITE_GHOST_URL=${base}\nVITE_GHOST_API_KEY=${content}\n`
   writeFileSync('/tmp/ghost-e2e.env', line)
   if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, line)
-  console.log(`Integração pronta (id ${id}). Chave em /tmp/ghost-e2e.env`)
+  console.log(`Integração pronta (id ${id}). Chaves em /tmp/ghost-e2e.env`)
 }
 
 main().catch((error) => {

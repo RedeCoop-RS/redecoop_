@@ -5,6 +5,8 @@ on:
     paths:
       - 'api-redecoop/**'
       - 'dashboard-redecoop/**'
+      - 'website-redecoop/**'
+      - 'docker/nginx/**'
       - 'e2e/**'
       - '.github/workflows/blog.yml'
   push:
@@ -12,6 +14,8 @@ on:
     paths:
       - 'api-redecoop/**'
       - 'dashboard-redecoop/**'
+      - 'website-redecoop/**'
+      - 'docker/nginx/**'
       - 'e2e/**'
       - '.github/workflows/blog.yml'
   workflow_dispatch:
@@ -83,6 +87,9 @@ jobs:
       JWT_SECRET: e2e-jwt-secret-somente-ci
       DASHBOARD_URL: http://localhost:5174
       WEBSITE_URL: http://localhost:5173
+      VITE_SITE_URL: http://localhost:5173
+      # Nada sai para o Google de verdade: os avisos vão para e2e/scripts/fake-search.mjs.
+      BLOG_SEARCH_TEST_ORIGIN: http://127.0.0.1:4999
       GHOST_ADMIN_URL: http://127.0.0.1:2368
       GHOST_API_VERSION: v6.0
       GHOST_ENCRYPTION_KEY: chave-e2e-somente-ci-redecoop
@@ -99,6 +106,7 @@ jobs:
           cache-dependency-path: |
             api-redecoop/package-lock.json
             dashboard-redecoop/package-lock.json
+            website-redecoop/package-lock.json
             e2e/package-lock.json
       - name: Ghost ${{ matrix.ghost }} (sqlite, modo development)
         run: |
@@ -116,10 +124,28 @@ jobs:
         run: |
           (cd api-redecoop && npm ci)
           (cd dashboard-redecoop && npm ci)
+          (cd website-redecoop && npm ci)
           (cd e2e && npm ci)
       - name: Migrações
         working-directory: api-redecoop
         run: npm run migration:run
+      - name: Subir o site (nginx + blog ao vivo, como em produção) e os buscadores de mentira
+        run: |
+          (cd website-redecoop && npm run build)
+          sed 's/listen 80;/listen 5173;/' docker/nginx/website.conf > /tmp/website.conf
+          docker run -d --name site-e2e --network host \
+            -v "$PWD/website-redecoop/dist:/var/www/website:ro" \
+            -v /tmp/website.conf:/etc/nginx/nginx.conf:ro \
+            nginx:alpine
+          nohup node website-redecoop/scripts/blog-live.mjs > /tmp/blog-live.log 2>&1 &
+          nohup node e2e/scripts/fake-search.mjs > /tmp/fake-search.log 2>&1 &
+          for _ in $(seq 1 30); do
+            if curl -fs -o /dev/null http://localhost:5173/sitemap.xml; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/blog-live.log
+          docker logs site-e2e
+          exit 1
       - name: Subir API e painel
         run: |
           (cd api-redecoop && npm run build && nohup node dist/main > /tmp/api.log 2>&1 &)
@@ -143,6 +169,7 @@ jobs:
         if: failure()
         run: |
           tail -n 200 /tmp/api.log || true
+          tail -n 50 /tmp/blog-live.log /tmp/fake-search.log || true
           docker logs ghost-e2e || true
       - uses: actions/upload-artifact@v4
         if: always()

@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test'
 import { RUN } from '../helpers'
-import { apiLogin, blogApi, openBlog } from './helpers'
+import { apiLogin, blogApi, openBlog, writer } from './helpers'
 import { ghostAdmin, lexicalTypes, seedLexicalPost } from './ghost-direct'
+
+/** HTML do Ghost sem o que não muda a página: comentários de cartão e espaço entre as tags. */
+function visible(html: string) {
+  return html.replace(/<!--[\s\S]*?-->/g, '').replace(/\s+/g, ' ').replace(/> </g, '><').trim()
+}
 
 test.describe('Lexical do Ghost', () => {
   test('abre e salva um post rico sem perder cartões nativos', async ({ page }) => {
@@ -20,13 +25,12 @@ test.describe('Lexical do Ghost', () => {
 
     await openBlog(page)
     await page.getByLabel('Buscar no blog').fill(title)
-    await page.getByRole('article', { name: title }).getByRole('button', { name: 'Editar' }).click()
-    await expect(page.getByRole('textbox', { name: 'Título', exact: true })).toHaveValue(title)
-    await expect(page.getByText(/guarda o texto em Lexical/)).toBeVisible()
-    await page.getByRole('textbox', { name: 'Título', exact: true }).fill(`${title} (meta)`)
-    await page.getByLabel('Resumo').fill('Resumo sem tocar no corpo Lexical')
-    await page.getByRole('button', { name: 'Salvar rascunho' }).click()
-    await expect(page.locator('.blog-save-state')).toHaveText('Salvo')
+    await page.getByRole('article', { name: title }).getByRole('button', { name: title }).click()
+    const screen = writer(page)
+    await expect(screen.title).toHaveValue(title)
+    await screen.title.fill(`${title} (meta)`)
+    await screen.excerpt.fill('Resumo sem tocar no corpo Lexical')
+    await screen.saved()
 
     const stored = await ghostAdmin<any>('GET', `posts/${seeded.id}/`, undefined, {
       formats: 'html,plaintext,lexical',
@@ -54,5 +58,51 @@ test.describe('Lexical do Ghost', () => {
     expect(lexicalTypes(again.data?.posts?.[0]?.lexical)).toEqual(expect.arrayContaining(after))
 
     await blogApi(token, 'DELETE', `/posts/${seeded.id}?resource=post`)
+  })
+
+  test('mexer no texto pelo painel não estraga os cartões feitos no Ghost', async ({ page }) => {
+    const title = `Lexical editado ${RUN}`
+    const seeded = await seedLexicalPost(title)
+    const before = visible((await ghostAdmin<any>('GET', `posts/${seeded.id}/`, undefined, { formats: 'html' })).data.posts[0].html)
+
+    await openBlog(page)
+    await page.goto(`/admin/blog?editar=${seeded.id}`)
+    const screen = writer(page)
+    await expect(screen.text).toContainText('Texto de abertura')
+    await screen.text.getByText('Texto de abertura da intercooperação.').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' Frase nova.')
+    await screen.saved()
+
+    const post = (await ghostAdmin<any>('GET', `posts/${seeded.id}/`, undefined, { formats: 'html,lexical' })).data.posts[0]
+    const expected = before
+      .replace('intercooperação.', 'intercooperação. Frase nova.')
+      // Resposta de um parágrafo só: o Ghost tira o <p> ao ler de volta. Na página é a mesma coisa.
+      .replace('<p>Resposta da FAQ cooperativa.</p>', 'Resposta da FAQ cooperativa.')
+    expect(visible(post.html)).toBe(expected)
+    expect(lexicalTypes(post.lexical)).toEqual(expect.arrayContaining(['callout', 'codeblock', 'bookmark', 'html', 'horizontalrule']))
+    await blogApi(await apiLogin(), 'DELETE', `/posts/${seeded.id}?resource=post`)
+  })
+
+  test('desfazer ao abrir e digitar com um cartão selecionado não apagam nada', async ({ page }) => {
+    const title = `Lexical protegido ${RUN}`
+    const seeded = await seedLexicalPost(title)
+    await openBlog(page)
+    await page.goto(`/admin/blog?editar=${seeded.id}`)
+    const screen = writer(page)
+    await expect(screen.text).toContainText('Texto de abertura')
+    await expect(screen.button('Desfazer')).toBeDisabled()
+
+    await screen.text.getByText('Pergunta e resposta').click()
+    await page.keyboard.type('Escrito embaixo do cartão.')
+    await screen.saved()
+    const post = (await ghostAdmin<any>('GET', `posts/${seeded.id}/`, undefined, { formats: 'html,lexical' })).data.posts[0]
+    expect(post.html).toMatch(/kg-toggle-card[\s\S]*<p>Escrito embaixo do cartão\.<\/p>\s*$/)
+
+    await screen.button('Desfazer').click()
+    await expect(screen.text).not.toContainText('Escrito embaixo')
+    await expect(screen.text).toContainText('Texto de abertura')
+    await expect(screen.button('Desfazer')).toBeDisabled()
+    await blogApi(await apiLogin(), 'DELETE', `/posts/${seeded.id}?resource=post`)
   })
 })
