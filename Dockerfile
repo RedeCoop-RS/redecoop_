@@ -88,6 +88,8 @@ COPY --from=api-builder /app/dist ./dist
 RUN mkdir -p upload logs
 
 COPY --from=website-builder /app/dist /var/www/website
+# Blog ao vivo do site (docker/nginx-entrypoint.sh website): só módulos do Node, sem node_modules.
+COPY --from=website-builder /app/scripts /app/website-live
 COPY --from=dashboard-builder /app/dist /var/www/dashboard
 COPY --from=app-motorista-builder /app/dist /var/www/app-motorista
 
@@ -95,4 +97,5 @@ COPY docker/nginx/ /etc/nginx/frontends/
 COPY docker/nginx-entrypoint.sh /docker-entrypoint-nginx.sh
 RUN sed -i 's/\r$//' /docker-entrypoint-nginx.sh && chmod +x /docker-entrypoint-nginx.sh
 
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    WEBSITE_DIST=/var/www/website

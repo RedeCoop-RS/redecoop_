@@ -144,11 +144,19 @@ export function bodyForRoute(path, { posts = [], email = 'contato@redecooprs.com
   return pages[path] || ''
 }
 
+/** A capa com a descrição escrita no painel: é por ela que o Google Imagens sabe do que é a foto. */
+function coverFigure(post) {
+  if (!/^https?:\/\//i.test(post.feature_image || '')) return ''
+  return `<figure><img src="${escapeHtml(post.feature_image)}" alt="${escapeHtml(post.feature_image_alt || post.title || '')}"></figure>`
+}
+
 export function bodyForPost(post) {
   const title = escapeHtml(post.title || '')
+  const cover = coverFigure(post)
   const html = stripUnsafe(post.html || '')
   if (html.trim()) {
-    return `<article><h1>${title}</h1>${html}</article>`
+    const lead = post.custom_excerpt ? `<p>${escapeHtml(post.custom_excerpt)}</p>` : ''
+    return `<article>${cover}<h1>${title}</h1>${lead}${html}</article>`
   }
   const excerpt = escapeHtml(
     (post.custom_excerpt || post.excerpt || post.meta_description || '')
@@ -156,5 +164,5 @@ export function bodyForPost(post) {
       .replace(/\s+/g, ' ')
       .trim(),
   )
-  return `<article><h1>${title}</h1>${excerpt ? `<p>${excerpt}</p>` : ''}</article>`
+  return `<article>${cover}<h1>${title}</h1>${excerpt ? `<p>${excerpt}</p>` : ''}</article>`
 }

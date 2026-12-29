@@ -159,6 +159,9 @@ export interface GhostPost {
   twitter_title?: string
   twitter_description?: string
   twitter_image?: string
+  canonical_url?: string | null
+  featured?: boolean
+  visibility?: string
 }
 
 export interface TakePartForm {
