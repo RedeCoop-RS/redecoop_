@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import DOMPurify from 'dompurify'
 import { ArrowLeft, Clock, Share2 } from 'lucide-react'
@@ -23,15 +23,26 @@ function postDescription(post: GhostPost): string {
   return text.length > 160 ? `${text.slice(0, 157).trimEnd()}…` : text
 }
 
+function siteBase() {
+  return environment.siteUrl.replace(/\/$/, '')
+}
+
+/** Mesma regra do servidor (scripts/seo-render.mjs): canônica do Ghost só se for URL absoluta. */
+function postCanonical(post: GhostPost): string {
+  const own = (post.canonical_url || '').trim()
+  return /^https?:\/\//i.test(own) ? own : `${siteBase()}/blog/${post.slug}`
+}
+
 function buildPostJsonLd(post: GhostPost, url: string, image: string): object[] {
   const author = post.authors?.[0]
   return [
     {
       '@context': 'https://schema.org',
-      '@type': 'Article',
+      '@type': 'BlogPosting',
       headline: post.title,
       description: postDescription(post),
-      image: image ? [image] : undefined,
+      image: image ? [image.startsWith('http') ? image : `${siteBase()}${image}`] : undefined,
+      inLanguage: 'pt-BR',
       datePublished: post.published_at,
       dateModified: post.updated_at,
       mainEntityOfPage: { '@type': 'WebPage', '@id': url },
@@ -43,7 +54,7 @@ function buildPostJsonLd(post: GhostPost, url: string, image: string): object[] 
         name: seoDefaults.siteName,
         logo: {
           '@type': 'ImageObject',
-          url: `${environment.siteUrl.replace(/\/$/, '')}/assets/imgs/logo.png`,
+          url: `${siteBase()}/assets/imgs/logo.png`,
         },
       },
       keywords: post.tags?.map((t) => formatGhostTagName(t.name, t.slug)).join(', ') || undefined,
@@ -56,7 +67,7 @@ function buildPostJsonLd(post: GhostPost, url: string, image: string): object[] 
           '@type': 'ListItem',
           position: 1,
           name: 'Blog',
-          item: `${environment.siteUrl.replace(/\/$/, '')}/blog`,
+          item: `${siteBase()}/blog`,
         },
         { '@type': 'ListItem', position: 2, name: post.title, item: url },
       ],
@@ -64,10 +75,17 @@ function buildPostJsonLd(post: GhostPost, url: string, image: string): object[] 
   ]
 }
 
+/** Pergunta e resposta ("Toggle") do Ghost: no tema dele quem abre e fecha é um script; aqui, este clique. */
+function toggleGhostCard(event: MouseEvent<HTMLElement>) {
+  const card = (event.target as Element).closest('.kg-toggle-heading')?.parentElement
+  if (card) card.dataset.kgToggleState = card.dataset.kgToggleState === 'close' ? 'open' : 'close'
+}
+
 export function BlogPostPage() {
   const { slug } = useParams<{ slug: string }>()
   const [post, setPost] = useState<GhostPost | null>(null)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [progress, setProgress] = useState(0)
 
   useEffect(() => {
@@ -75,7 +93,7 @@ export function BlogPostPage() {
     ghostService
       .getPostBySlug(slug)
       .then(setPost)
-      .catch(() => setPost(null))
+      .catch(() => setFailed(true))
       .finally(() => setLoading(false))
   }, [slug])
 
@@ -108,9 +126,25 @@ export function BlogPostPage() {
   if (loading) {
     return (
       <>
-        <Seo title="Carregando artigo…" noindex path={slug ? `/blog/${slug}` : '/blog'} />
+        {/* Sem <Seo> aqui: o servidor já mandou título, descrição e canônica do post no HTML. */}
         <Navbar />
         <div className="py-32 text-center text-grey">Carregando artigo...</div>
+        <Footer withMarginTop={false} />
+      </>
+    )
+  }
+
+  // Falha passageira (Ghost ou rede) não é "não existe": sem noindex, senão o Google tira o post do ar.
+  if (failed) {
+    return (
+      <>
+        <Navbar />
+        <div className="py-32 text-center">
+          <h1 className="text-2xl font-bold">Não foi possível carregar o artigo agora</h1>
+          <button type="button" className="text-green mt-4 inline-block font-semibold" onClick={() => window.location.reload()}>
+            Tentar de novo
+          </button>
+        </div>
         <Footer withMarginTop={false} />
       </>
     )
@@ -155,7 +189,7 @@ export function BlogPostPage() {
       'sizes',
     ],
   })
-  const postUrl = `${environment.siteUrl.replace(/\/$/, '')}/blog/${post.slug}`
+  const postUrl = postCanonical(post)
   const shareImage = rewriteGhostAssetUrl(post.og_image || post.feature_image) || seoDefaults.image
   const publicPostTags = publicTags(post.tags)
 
@@ -165,6 +199,15 @@ export function BlogPostPage() {
         title={post.meta_title || post.title}
         description={postDescription(post)}
         path={`/blog/${post.slug}`}
+        canonical={postUrl}
+        social={{
+          ogTitle: post.og_title || undefined,
+          ogDescription: post.og_description || undefined,
+          twitterTitle: post.twitter_title || undefined,
+          twitterDescription: post.twitter_description || undefined,
+          twitterImage: post.twitter_image ? rewriteGhostAssetUrl(post.twitter_image) : undefined,
+        }}
+        noindex={Boolean(post.visibility && post.visibility !== 'public')}
         image={shareImage}
         type="article"
         article={{
@@ -195,7 +238,15 @@ export function BlogPostPage() {
                 alt={post.feature_image_alt || post.title}
               />
               {post.feature_image_caption && !isGhostCaptionPlaceholder(post.feature_image_caption) && (
-                <figcaption>{post.feature_image_caption}</figcaption>
+                // O Ghost guarda a legenda em HTML (crédito com link, por exemplo).
+                <figcaption
+                  dangerouslySetInnerHTML={{
+                    __html: DOMPurify.sanitize(post.feature_image_caption, {
+                      ALLOWED_TAGS: ['a', 'strong', 'b', 'em', 'i', 'u', 'br'],
+                      ALLOWED_ATTR: ['href'],
+                    }),
+                  }}
+                />
               )}
             </figure>
           )}
@@ -228,6 +279,7 @@ export function BlogPostPage() {
 
           <div
             className="blog-article__body"
+            onClick={toggleGhostCard}
             dangerouslySetInnerHTML={{ __html: safeHtml }}
           />
 

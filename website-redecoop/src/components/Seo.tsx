@@ -16,6 +16,16 @@ export interface SeoProps {
   description?: string
   /** Caminho canônico (ex.: "/blog"). Se omitido, usa a rota atual. */
   path?: string
+  /** URL canônica absoluta, quando o conteúdo é de outro endereço (vence `path`). */
+  canonical?: string
+  /** Textos próprios para redes sociais (vazios usam título e descrição). */
+  social?: {
+    ogTitle?: string
+    ogDescription?: string
+    twitterTitle?: string
+    twitterDescription?: string
+    twitterImage?: string
+  }
   /** URL absoluta ou caminho local da imagem de compartilhamento. */
   image?: string
   type?: 'website' | 'article'
@@ -77,6 +87,8 @@ export function Seo({
   title,
   description = DEFAULT_DESCRIPTION,
   path,
+  canonical,
+  social,
   image = DEFAULT_IMAGE,
   type = 'website',
   noindex = false,
@@ -87,24 +99,28 @@ export function Seo({
 
   useEffect(() => {
     const fullTitle = title ? `${title} | ${SITE_NAME}` : DEFAULT_TITLE
-    const url = absoluteUrl(path ?? location.pathname)
+    const url = canonical && /^https?:\/\//i.test(canonical) ? canonical : absoluteUrl(path ?? location.pathname)
     const imageUrl = absoluteUrl(image)
+    const ogTitle = social?.ogTitle || fullTitle
+    const ogDescription = social?.ogDescription || description
 
     document.title = fullTitle
 
     setMeta('name', 'description', description)
-    setMeta('name', 'robots', noindex ? 'noindex, nofollow' : 'index, follow')
+    setMeta('name', 'robots', noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large')
     setCanonical(url)
 
     setMeta('property', 'og:site_name', SITE_NAME)
     setMeta('property', 'og:locale', 'pt_BR')
     setMeta('property', 'og:type', type)
-    setMeta('property', 'og:title', fullTitle)
-    setMeta('property', 'og:description', description)
+    setMeta('property', 'og:title', ogTitle)
+    setMeta('property', 'og:description', ogDescription)
     setMeta('property', 'og:url', url)
     setMeta('property', 'og:image', imageUrl)
-    setMeta('property', 'og:image:width', OG_IMAGE_WIDTH)
-    setMeta('property', 'og:image:height', OG_IMAGE_HEIGHT)
+    // Só a imagem padrão tem tamanho conhecido (mesma regra de scripts/seo-render.mjs).
+    const isDefaultImage = image === DEFAULT_IMAGE
+    setMeta('property', 'og:image:width', isDefaultImage ? OG_IMAGE_WIDTH : undefined)
+    setMeta('property', 'og:image:height', isDefaultImage ? OG_IMAGE_HEIGHT : undefined)
 
     setMeta('property', 'article:published_time', article?.publishedTime)
     setMeta('property', 'article:modified_time', article?.modifiedTime)
@@ -118,9 +134,9 @@ export function Seo({
     }
 
     setMeta('name', 'twitter:card', 'summary_large_image')
-    setMeta('name', 'twitter:title', fullTitle)
-    setMeta('name', 'twitter:description', description)
-    setMeta('name', 'twitter:image', imageUrl)
+    setMeta('name', 'twitter:title', social?.twitterTitle || ogTitle)
+    setMeta('name', 'twitter:description', social?.twitterDescription || ogDescription)
+    setMeta('name', 'twitter:image', social?.twitterImage ? absoluteUrl(social.twitterImage) : imageUrl)
     setMeta('name', 'twitter:site', '@redecooprs')
 
     setJsonLd(jsonLd)
@@ -129,6 +145,8 @@ export function Seo({
     title,
     description,
     path,
+    canonical,
+    JSON.stringify(social ?? {}),
     image,
     type,
     noindex,
