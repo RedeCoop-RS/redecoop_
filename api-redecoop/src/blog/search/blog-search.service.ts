@@ -332,6 +332,8 @@ export class BlogSearchService implements OnModuleInit, OnModuleDestroy {
     };
 
     const nextAt = job?.resting ? new Date(job.nextAt).toISOString() : null;
+    // O mesmo minuto de espera que notifyNow() cobra: sem isso o botão aparece ativo e só dá erro.
+    const justNoticed = Boolean(saved?.noticedAt && now - saved.noticedAt.getTime() < MINUTE);
     const steps: SearchStep[] = [
       !live || live.page ? step('page', 'done', row?.liveAt) : step('page', 'waiting', null, live.problem),
       !live || live.listed ? step('listed', 'done', row?.liveAt) : step('listed', 'waiting', null, live.page ? live.problem : null),
@@ -346,7 +348,7 @@ export class BlogSearchService implements OnModuleInit, OnModuleDestroy {
       steps,
       pending: !nextAt && steps.slice(0, 4).some((item) => item.state === 'waiting'),
       nextAt,
-      canNotify: !job || Boolean(nextAt),
+      canNotify: (!job || Boolean(nextAt)) && !justNoticed,
       googleConnected: Boolean(access),
     };
   }

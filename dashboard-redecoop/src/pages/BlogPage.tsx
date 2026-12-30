@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { ExternalLink, Loader2, Plus, Settings2 } from 'lucide-react'
-import { BlogConnection } from '@/components/blog/BlogConnection'
+import { ExternalLink, Loader2, Plus } from 'lucide-react'
 import { BlogList } from '@/components/blog/BlogList'
 import { BlogTags } from '@/components/blog/BlogTags'
 import { BlogWriter } from '@/components/blog/BlogWriter'
@@ -28,7 +27,6 @@ export function BlogPage() {
   const [connection, setConnection] = useState<Connection | null>(null)
   const [tags, setTags] = useState<BlogTag[]>([])
   const [authors, setAuthors] = useState<BlogAuthor[]>([])
-  const [connecting, setConnecting] = useState(false)
   const [editingTag, setEditingTag] = useState<BlogTag | 'nova' | null>(null)
   const ready = Boolean(connection?.connected)
   const list = useBlogList(resource, ready && tab !== 'tags')
@@ -43,7 +41,7 @@ export function BlogPage() {
     try {
       const view = await blogService.connection()
       setConnection(view)
-      if (!view.connected) return setConnecting(true)
+      if (!view.connected) return
       const [nextTags, nextAuthors] = await Promise.all([blogService.tags(), blogService.authors()])
       setTags(nextTags)
       setAuthors(nextAuthors)
@@ -110,12 +108,11 @@ export function BlogPage() {
           <p>
             {!connection && 'Conectando ao Ghost…'}
             {connection?.connected && <><span className="blog-dot" aria-hidden="true" /> Conectado · {connection.site?.title || 'Ghost'}</>}
-            {connection && !connection.connected && <span className="blog-head__bad">{connection.error || 'Falta conectar o Ghost.'}</span>}
+            {connection && !connection.connected && <span className="blog-head__bad">{connection.error || 'O Ghost não está configurado no servidor (GHOST_ADMIN_URL e GHOST_ADMIN_API_KEY).'}</span>}
           </p>
         </div>
         <div className="blog-head__actions">
           <a className="blog-btn" href={blogSiteUrl()} target="_blank" rel="noopener noreferrer">Ver site <ExternalLink size={15} aria-hidden="true" /></a>
-          <button type="button" className="blog-btn" onClick={() => setConnecting(true)}><Settings2 size={16} aria-hidden="true" /> Conexão</button>
           <button type="button" className="blog-btn blog-btn--primary" disabled={!ready} onClick={create}><Plus size={17} aria-hidden="true" /> {NEW_LABEL[tab]}</button>
         </div>
       </header>
@@ -141,7 +138,6 @@ export function BlogPage() {
         />
       )}
 
-      {connecting && <BlogConnection connection={connection} onClose={() => setConnecting(false)} onSaved={() => void connect()} />}
       {writer.loading && !draft && <div className="blog-writer blog-writer--loading"><Loader2 size={28} className="blog-spin" aria-label="Abrindo" /></div>}
       {draft && (
         <WriterGuard key={draft.key}>

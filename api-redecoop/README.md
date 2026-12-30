@@ -61,7 +61,7 @@ O módulo fica em `/admin/blog` e só responde para o papel `ADMIN`. O navegador
 | --- | --- |
 | `GHOST_ADMIN_URL` | Origem do Ghost, sem `/ghost` no final. Ex.: `https://blog.seudominio.com`. |
 | `GHOST_ADMIN_API_KEY` | Admin API key no formato `id:secret`, da Custom Integration. Não é a Content API key. |
-| `GHOST_ENCRYPTION_KEY` | Chave para gravar a API key no painel. Mínimo de 16 caracteres. Se vazia, usa `MAILBOX_ENCRYPTION_KEY`. |
+| `GHOST_ENCRYPTION_KEY` | Chave para dados cifrados no banco (Search Console). Mínimo de 16 caracteres. Se vazia, usa `MAILBOX_ENCRYPTION_KEY`. |
 | `GHOST_API_VERSION` | Cabeçalho `Accept-Version`. Padrão `v6.0` (Ghost 5 continua aceitando). |
 | `GHOST_TIMEOUT_MS` | Tempo limite de cada chamada ao Ghost. Padrão 20000. |
 
@@ -71,9 +71,9 @@ O módulo fica em `/admin/blog` e só responde para o papel `ADMIN`. O navegador
 2. Abra **Settings** (engrenagem) e busque **Integrations**.
 3. Em **Add custom integration**, dê um nome (por exemplo `RedeCoop`).
 4. Na integração criada, copie a **Admin API key** (`id` hexadecimal, dois-pontos, `secret` hexadecimal). Não use a Content API key.
-5. A **API URL** mostrada na mesma tela é a origem do site. Cole em `GHOST_ADMIN_URL` ou no botão **Conexão** do painel.
+5. A **API URL** mostrada na mesma tela é a origem do site. Cole em `GHOST_ADMIN_URL`.
 
-No painel, **Blog → Conexão** testa e salva a URL e a chave. A resposta da API nunca inclui a chave, só um final mascarado (`••••abcd`). **Remover conexão salva** apaga a linha do banco; as variáveis de ambiente continuam valendo.
+O painel não tem tela de conexão: a URL e a chave ficam só no ambiente (em produção, no serviço `api` do `docker-compose.yml`). A resposta da API nunca inclui a chave.
 
 Rode `npm run migration:run` para criar a tabela `ghost_connection`.
 

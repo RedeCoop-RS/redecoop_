@@ -50,8 +50,10 @@ export function BlogSearchStatus({ postId, version }: { postId: string; version:
     void load()
   }, [load, version])
 
-  // Rápido enquanto o post está subindo; devagar quando só falta o Google.
-  const wait = error ? 10_000 : view?.enabled ? (view.pending ? 2000 : 60_000) : 0
+  // Rápido enquanto o post está subindo; a cada 10 s no minuto em que "Avisar de novo" espera;
+  // devagar quando só falta o Google.
+  const resting = Boolean(view?.enabled && !view.canNotify && !view.nextAt)
+  const wait = error ? 10_000 : view?.enabled ? (view.pending ? 2000 : resting ? 10_000 : 60_000) : 0
   useEffect(() => {
     if (!wait) return
     const timer = window.setTimeout(() => void load(), wait)

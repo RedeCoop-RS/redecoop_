@@ -269,7 +269,7 @@ describe('BlogService', () => {
   it('pede configuração quando não há URL nem chave', async () => {
     delete process.env.GHOST_ADMIN_URL;
     delete process.env.GHOST_ADMIN_API_KEY;
-    await expect(service.list({})).rejects.toThrow(/Configure o Ghost/);
+    await expect(service.list({})).rejects.toThrow(/Defina GHOST_ADMIN_URL e GHOST_ADMIN_API_KEY/);
   });
 
   it('só o papel ADMIN passa', () => {

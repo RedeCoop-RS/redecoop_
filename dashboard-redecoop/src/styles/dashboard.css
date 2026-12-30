@@ -137,26 +137,48 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0.75rem 0.625rem;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+/* Barra de rolagem do menu: fina, sem setas, quase invisível até o mouse chegar no menu.
+   O Chrome ignora o ::-webkit-scrollbar quando scrollbar-width/scrollbar-color existem
+   (e desenha a barra cinza do Windows), por isso essas duas ficam só para o Firefox. */
+@supports not selector(::-webkit-scrollbar) {
+  .dashboard-sidebar__nav {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+  }
+
+  .dashboard-sidebar:hover .dashboard-sidebar__nav {
+    scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+  }
 }
 
 .dashboard-sidebar__nav::-webkit-scrollbar {
-  width: 4px;
+  width: 6px;
+}
+
+.dashboard-sidebar__nav::-webkit-scrollbar-button {
+  display: none;
+  height: 0;
 }
 
 .dashboard-sidebar__nav::-webkit-scrollbar-track {
   background: transparent;
-  margin: 4px 0;
+  margin: 6px 0;
 }
 
 .dashboard-sidebar__nav::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.1);
   border-radius: 999px;
 }
 
-.dashboard-sidebar__nav::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.32);
+.dashboard-sidebar:hover .dashboard-sidebar__nav::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.dashboard-sidebar__nav::-webkit-scrollbar-thumb:hover,
+.dashboard-sidebar__nav::-webkit-scrollbar-thumb:active {
+  background: rgba(146, 208, 178, 0.6);
 }
 
 .dashboard-sidebar__nav::-webkit-scrollbar-corner {

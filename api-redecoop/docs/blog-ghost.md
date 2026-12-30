@@ -8,15 +8,15 @@ Cooperativa, motorista e visitante recebem 403. Sem sessão, a API responde 401.
 
 | Variável | Obrigatória | Função |
 | --- | --- | --- |
-| `GHOST_ADMIN_URL` | Para usar o Ghost sem preencher o painel | Origem do site, por exemplo `https://blog.redecooprs.com.br`. Sem barra no final e sem `/ghost`. |
-| `GHOST_ADMIN_API_KEY` | Idem | Chave `id:secret` da Custom Integration. |
-| `GHOST_ENCRYPTION_KEY` | Só para gravar a chave pelo painel | Segredo AES-256-GCM, mínimo de 16 caracteres. Se omitida, vale `MAILBOX_ENCRYPTION_KEY`. |
+| `GHOST_ADMIN_URL` | Sim | Origem do Ghost, `https://redecooprs.com.br` em produção. Sem barra no final e sem `/ghost`. |
+| `GHOST_ADMIN_API_KEY` | Sim | Chave `id:secret` da Custom Integration. |
+| `GHOST_ENCRYPTION_KEY` | Não | Segredo AES-256-GCM, mínimo de 16 caracteres, para dados cifrados no banco. Se omitida, vale `MAILBOX_ENCRYPTION_KEY`. |
 | `GHOST_API_VERSION` | Não | `Accept-Version` enviado ao Ghost. Padrão `v6.0` (o Ghost 5 ainda aceita). |
 | `GHOST_TIMEOUT_MS` | Não | Timeout de cada request. Padrão `20000`. |
 | `WEBSITE_URL` | Para avisar os buscadores | Endereço público do site, `https://redecooprs.com.br` em produção. Com endereço local ou sem `https`, nenhum aviso sai. |
 | `BLOG_SEARCH_NOTIFY` | Não | `0` desliga os avisos automáticos. |
 
-A URL salva no painel tem prioridade sobre `GHOST_ADMIN_URL`. A chave salva (cifrada) tem prioridade sobre `GHOST_ADMIN_API_KEY`. Dá para combinar: URL no banco e chave no ambiente, ou o contrário.
+Em produção as duas ficam no serviço `api` do `docker-compose.yml`. O painel não tem mais tela de conexão: sem as duas variáveis, a página do blog avisa que o Ghost não está configurado. Uma conexão gravada antes no banco (tabela `ghost_connection`) ainda tem prioridade sobre as variáveis.
 
 ## Custom Integration no Ghost
 
@@ -35,8 +35,7 @@ Se a chave vazar, volte na mesma tela e gere outra. Atualize a variável ou o ca
 
 1. Rode as migrations: `npm run migration:run` (tabelas `ghost_connection`, `blog_search_notice` e `google_connection`).
 2. Entre como `ADMIN` e abra **Blog** (também há um atalho no topo, ao lado do e-mail).
-3. Em **Conexão**, cole a URL e a Admin API key. **Testar conexão** chama o Ghost sem gravar. **Salvar conexão** só grava depois que o Ghost responde. A chave é cifrada; a API devolve no máximo `••••` e os 4 últimos caracteres.
-4. **Remover conexão salva** apaga a linha do banco. Se `GHOST_ADMIN_URL` e `GHOST_ADMIN_API_KEY` existirem, o blog continua funcionando por elas.
+3. No topo aparece **Conectado · nome do blog** quando `GHOST_ADMIN_URL` e `GHOST_ADMIN_API_KEY` estão certas. A API nunca devolve a chave.
 
 ## Como se usa
 
@@ -72,12 +71,12 @@ Edição de post publicado avisa de novo, no máximo uma vez a cada 10 minutos. 
 
 **Uma vez só, no [Search Console](https://search.google.com/search-console):** verifique o domínio `redecooprs.com.br` e envie `https://redecooprs.com.br/sitemap.xml` em **Sitemaps**. O `robots.txt` já aponta para ele.
 
-**Opcional, em Blog → Conexão → Conectar o Search Console:** entrega o mapa do site direto ao Google a cada post e mostra quando ele aparece nos resultados.
+**Opcional, Search Console conectado:** entrega o mapa do site direto ao Google a cada post e mostra quando ele aparece nos resultados. A tela para isso saiu do painel junto com a de conexão; a API ainda aceita `PUT /api/root/blog/google` com `{ "credentials": "<conteúdo do JSON>" }` (super admin).
 
 1. No Google Cloud, crie um projeto e ative a [Google Search Console API](https://console.cloud.google.com/apis/library/searchconsole.googleapis.com).
 2. Crie uma conta de serviço e baixe uma chave JSON.
 3. No Search Console, em **Usuários e permissões**, adicione o e-mail da conta com permissão **Total**.
-4. Escolha o arquivo JSON na tela Conexão. Ele fica cifrado no banco, com a mesma chave do Ghost.
+4. Envie o conteúdo do JSON pela rota acima. Ele fica cifrado no banco, com `GHOST_ENCRYPTION_KEY` (ou `MAILBOX_ENCRYPTION_KEY`).
 
 **Pedir indexação no Google**, no post, abre a Inspeção de URL do Search Console já com o endereço. Vale para os posts mais importantes: o Google limita os pedidos por dia. Se a propriedade for de prefixo de URL (e não de domínio), defina no build do painel `VITE_SEARCH_CONSOLE_PROPERTY=https://redecooprs.com.br/`.
 

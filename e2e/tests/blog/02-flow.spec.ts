@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { API, RUN, sleep } from '../helpers'
 import { PNG_1PX } from '../fixtures'
-import { apiLogin, blogApi, ghostUrl, newPost, openBlog, rowAction, storedPost } from './helpers'
+import { apiLogin, blogApi, newPost, openBlog, rowAction, storedPost } from './helpers'
 
 function futureLocal() {
   const when = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000)
@@ -16,24 +16,16 @@ async function article(page: Page, title: string) {
 }
 
 test.describe('Gestão do blog no Ghost', () => {
-  test('salva a conexão sem devolver a chave', async ({ page }) => {
+  test('conecta pelo servidor, sem tela de conexão no painel', async ({ page }) => {
     const key = process.env.GHOST_ADMIN_API_KEY
     expect(key, 'GHOST_ADMIN_API_KEY da integração de teste').toBeTruthy()
     await openBlog(page)
-    await expect(page.getByText(/Conectado/)).toBeVisible()
-    await page.getByRole('button', { name: 'Conexão' }).click()
-    await page.getByLabel('URL do Ghost').fill(ghostUrl())
-    await page.getByLabel('Admin API key').fill(key!)
-    await page.getByRole('button', { name: 'Testar conexão' }).click()
-    await expect(page.getByRole('status').filter({ hasText: /Conectado a / })).toBeVisible()
-    await page.getByRole('button', { name: 'Salvar conexão' }).click()
-    await expect(page.getByRole('status').filter({ hasText: 'Conexão salva.' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Conexão' })).toHaveCount(0)
     const token = await apiLogin()
-    const saved = await blogApi(token, 'GET', '/connection')
-    expect(saved.status).toBe(200)
-    expect(saved.data.source).toBe('saved')
-    expect(saved.data.connected).toBe(true)
-    expect(JSON.stringify(saved.data)).not.toContain(key!.split(':')[1])
+    const current = await blogApi(token, 'GET', '/connection')
+    expect(current.status).toBe(200)
+    expect(current.data.connected).toBe(true)
+    expect(JSON.stringify(current.data)).not.toContain(key!.split(':')[1])
   })
 
   test('cria, publica, despublica, agenda, duplica e exclui', async ({ page }) => {

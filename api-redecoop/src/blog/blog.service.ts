@@ -439,7 +439,7 @@ export class BlogService {
     }
     if (!resolved) {
       throw new BadRequestException(
-        'Configure o Ghost em Blog → Conexão, ou defina GHOST_ADMIN_URL e GHOST_ADMIN_API_KEY.',
+        'O Ghost não está configurado no servidor. Defina GHOST_ADMIN_URL e GHOST_ADMIN_API_KEY no serviço api do docker-compose.',
       );
     }
     return resolved;
